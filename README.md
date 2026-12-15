@@ -2,6 +2,30 @@
 
 Frame is a chat workspace for creators who describe a visual idea, supply references and iterate on the result. React and TypeScript provide the interface; Express keeps fal credentials on the server.
 
+## Screenshots
+
+Captured from the running Frame application. The media card, clarification and reference examples use synthetic demo data. The studio sidebar shows demo conversations.
+
+**Studio interface** · Start a conversation, choose a generation mode and compose a creative brief.
+
+![Frame studio with conversation history, generation mode selector and prompt composer](docs/screenshots/studio-interface.jpg)
+
+**Media result card · Demo** · View an illustrative result in the thread, expand its original brief or reuse it as a reference.
+
+![Frame result card with an illustrative city image labelled synthetic and a Use as reference button](docs/screenshots/demo-media-result.jpg)
+
+**Agent clarification · Demo** · Pick a lighting direction or enter an answer in the thread.
+
+![Frame clarification form with Golden hour selected and approval controls below](docs/screenshots/demo-agent-clarification.jpg)
+
+**Reference attachments · Demo** · Reuse an image in the composer, preview it and remove it before submitting.
+
+![Frame composer with a follow-up prompt, a demo image reference preview and a removal control](docs/screenshots/reference-attachments.jpg)
+
+**Mobile studio** · The studio and composer at a 390-pixel browser viewport.
+
+![Frame mobile studio with collapsed navigation, mode selector and prompt composer](docs/screenshots/mobile-studio.jpg)
+
 ## Version 1 — implemented
 
 - Primary fal Agent SDK integration: natural-language image/video creation and editing, ordered streamed replies, operations, questions and approvals.

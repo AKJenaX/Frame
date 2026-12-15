@@ -1,0 +1,58 @@
+import type {
+  AgentAnswer,
+  AgentResponse,
+  AgentArtifact,
+  AgentInputRequest,
+  AgentOutputItem,
+} from "@fal-ai/client";
+export type Snapshot = {
+  id: string;
+  status: AgentResponse["status"];
+  fal: AgentResponse["fal"];
+  text: string;
+  artifacts: AgentArtifact[];
+  pending: AgentInputRequest[];
+  output: AgentOutputItem[];
+  error: AgentResponse["error"];
+  mediaWarnings?: { artifactId: string; message: string }[];
+  // Presentation continuity only; output/pending/fal remain authoritative.
+  displayOutput?: AgentOutputItem[];
+  displayArtifacts?: AgentArtifact[];
+  displayText?: string;
+};
+export type Reference = {
+  url: string;
+  mime: "image/jpeg" | "image/png" | "image/webp" | "video/mp4" | "video/webm";
+  // Optional browser display metadata; older saved references need no migration.
+  name?: string;
+  source?: "upload" | "url" | "generated";
+  url_expires_at?: string | null;
+};
+export type Turn = {
+  mode?: "agent" | "model";
+  modelKind?: import("./model").ModelKind;
+  modelTask?: import("./model").ModelTask;
+  modelSubmissionStarted?: boolean;
+  id: string;
+  prompt: string;
+  references: Reference[];
+  key: string;
+  previousId?: string;
+  snapshot?: Snapshot;
+  error?: string;
+  diagnostic?: import("../server/errors").Diagnostic;
+  requestBody?: string;
+  savedAnswer?: { responseId: string; body: string };
+  cancelRequested?: boolean;
+};
+export type AnswerCommand = {
+  key: string;
+  input_request_id: string;
+  answer: AgentAnswer;
+};
+export type Conversation = {
+  id: string;
+  title: string;
+  turns: Turn[];
+  updated: number;
+};

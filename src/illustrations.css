@@ -1,0 +1,216 @@
+/* Original CSS example artwork. Illustrative only; never a generated result. */
+.art {
+  height: 182px;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.bottle {
+  background: linear-gradient(125deg, #e4bba0, #ecd7c2 60%, #dfb190);
+}
+.bottle:before {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  background: linear-gradient(
+    125deg,
+    transparent 43%,
+    #fff1d35c 44%,
+    transparent 58%
+  );
+  transform: rotate(-10deg);
+}
+.plinth {
+  width: 52%;
+  height: 48%;
+  position: absolute;
+  bottom: -22%;
+  left: 27%;
+  background: linear-gradient(90deg, #bda58b, #dfcbb2 40%, #bdaa91);
+  transform: rotate(-8deg);
+  border-radius: 50% 50% 0 0/15% 15% 0 0;
+  box-shadow: inset 0 6px 0 #e2ccb3;
+}
+.shadow {
+  width: 52%;
+  height: 12%;
+  background: #68462735;
+  position: absolute;
+  bottom: 18%;
+  left: 45%;
+  transform: rotate(-15deg);
+  filter: blur(9px);
+  border-radius: 50%;
+}
+.perfume {
+  width: 28%;
+  height: 46%;
+  position: absolute;
+  left: 39%;
+  bottom: 19%;
+  border-radius: 13% 13% 10% 10%;
+  background: linear-gradient(110deg, #e3a35cdd, #ac5f2dbb 55%, #713c22c9);
+  box-shadow:
+    inset 3px 2px 3px #ffebac9c,
+    inset -3px 0 3px #71362166,
+    4px 8px 10px #73462d24;
+  transform: rotate(-8deg);
+  border: 1px solid #cb985f;
+}
+.cap {
+  position: absolute;
+  left: 17%;
+  right: 17%;
+  top: -28%;
+  height: 27%;
+  border-radius: 4px 4px 0 0;
+  background: linear-gradient(90deg, #36332c, #555044 50%, #252923);
+  box-shadow: 0 -2px 0 #72654c;
+}
+.bottle-label {
+  position: absolute;
+  top: 30%;
+  left: 15%;
+  right: 15%;
+  padding: 15% 0;
+  text-align: center;
+  background: #f1e6cc;
+  color: #5d503c;
+  font:
+    9px Georgia,
+    serif;
+  letter-spacing: 2px;
+}
+.bottle-label span {
+  display: block;
+  font: 3px sans-serif;
+  letter-spacing: 0.8px;
+  margin-top: 6px;
+}
+.sun-line {
+  position: absolute;
+  right: 8%;
+  top: -10%;
+  height: 160%;
+  width: 1px;
+  background: #ffebca50;
+  transform: rotate(35deg);
+}
+.landscape {
+  background: linear-gradient(#c8c1db, #e3d4d6 65%, #b3bd96);
+}
+.sun {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  background: #f4e6cf;
+  border-radius: 50%;
+  top: 18%;
+  left: 64%;
+  box-shadow: 0 0 22px #f1dbc988;
+}
+.mountain {
+  position: absolute;
+  border-radius: 50% 50% 0 0/50% 50% 0 0;
+  width: 130%;
+  height: 60%;
+  background: #6e8160;
+  bottom: -19%;
+  left: -16%;
+  transform: rotate(12deg);
+}
+.mountain.far {
+  bottom: 1%;
+  left: 30%;
+  background: #9aa187;
+  transform: rotate(-12deg);
+}
+.lake {
+  position: absolute;
+  width: 80%;
+  height: 28%;
+  bottom: 8%;
+  right: -20%;
+  background: linear-gradient(#d7b4bb, #e4c3bb);
+  transform: rotate(-10deg);
+  border-radius: 70%;
+}
+.mountain.near {
+  background: linear-gradient(150deg, #799065, #425d40);
+  width: 100%;
+  bottom: -36%;
+  height: 80%;
+  left: -20%;
+  transform: rotate(20deg);
+}
+.house {
+  position: absolute;
+  width: 36px;
+  height: 24px;
+  bottom: 26%;
+  left: 29%;
+  background: #cdbfa1;
+  box-shadow: 2px 4px 4px #30472d44;
+  transform: skewY(9deg);
+}
+.house:before {
+  content: "";
+  position: absolute;
+  top: -9px;
+  left: -4px;
+  border-bottom: 10px solid #555b4e;
+  border-left: 22px solid transparent;
+  border-right: 22px solid transparent;
+}
+.house i {
+  position: absolute;
+  inset: 5px 5px 0 9px;
+  background: linear-gradient(
+    90deg,
+    #3d4c43 45%,
+    #bcae8f 46%,
+    #bcae8f 55%,
+    #34423d 56%
+  );
+}
+.orb {
+  background: linear-gradient(125deg, #d3ccdf, #b9afd0);
+}
+.orb-pedestal {
+  position: absolute;
+  width: 54%;
+  height: 40%;
+  bottom: -10%;
+  left: 25%;
+  border-radius: 50% 50% 0 0/22% 22% 0 0;
+  background: linear-gradient(90deg, #aaa0bd, #d5cce3, #b4a6c5);
+  box-shadow: inset 0 8px 0 #e0d8e9;
+}
+.glass-orb {
+  position: absolute;
+  width: 95px;
+  height: 95px;
+  border-radius: 50%;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  background:
+    radial-gradient(circle at 30% 25%, #fff9edcc, transparent 30%),
+    radial-gradient(circle at 65% 65%, #a494aa55, transparent 50%),
+    linear-gradient(135deg, #ced9c850, #b6accd08 45%, #fff7d299);
+  box-shadow:
+    inset 3px 3px 5px #fff8eeb3,
+    inset -7px -9px 12px #8b7f9f66,
+    0 22px 16px #7c6b9c40;
+  border: 1px solid #e4ded8;
+}
+.orbit {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 100px;
+  height: 27px;
+  border-radius: 50%;
+  border: 1px solid #fff9ee88;
+  transform: translate(-50%, -50%) rotate(-35deg);
+}

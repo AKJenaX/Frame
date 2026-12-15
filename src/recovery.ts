@@ -1,0 +1,212 @@
+import type { AnswerCommand, Conversation, Snapshot, Turn } from "./types";
+import { preserveDisplay } from "./output";
+
+export const STORE = "frame.conversations.v1";
+export const terminal = (s?: Snapshot) =>
+  !!s && ["completed", "incomplete", "failed", "cancelled"].includes(s.status);
+export const active = (s?: Snapshot) =>
+  !!s &&
+  !terminal(s) &&
+  s.fal.phase !== "waiting_for_input" &&
+  !s.fal.pending_submission;
+export const unresolved = (t?: Turn) =>
+  !!t &&
+  (t.mode === "model"
+    ? !t.modelTask ||
+      t.modelTask.status !== "COMPLETED" ||
+      !!t.modelTask.error ||
+      !!t.error
+    : !t.snapshot || !terminal(t.snapshot) || !!t.savedAnswer || !!t.error);
+
+// Freeze the wire body before dispatch. Legacy records reconstruct the original
+// command from saved values; never manufacture a replacement idempotency key.
+export function requestBody(t: Turn): string {
+  if (t.requestBody) return t.requestBody;
+  if (!t.key || !t.prompt || !Array.isArray(t.references))
+    throw new Error(
+      "The original request is unavailable. No generation was submitted.",
+    );
+  return JSON.stringify({
+    prompt: t.prompt,
+    references: t.references,
+    previousId: t.previousId,
+    key: t.key,
+  });
+}
+export function savedAnswer(t: Turn): AnswerCommand | undefined {
+  if (!t.savedAnswer || t.savedAnswer.responseId !== t.snapshot?.id) return;
+  try {
+    const value = JSON.parse(t.savedAnswer.body) as AnswerCommand;
+    if (
+      typeof value.key === "string" &&
+      value.key.length > 0 &&
+      typeof value.input_request_id === "string" &&
+      value.input_request_id.length > 0 &&
+      (value.answer?.kind === "approval"
+        ? ["approve", "reject"].includes(value.answer.decision)
+        : value.answer?.kind === "answers" &&
+          Array.isArray(value.answer.answers) &&
+          value.answer.answers.length > 0 &&
+          value.answer.answers.every(
+            (a) =>
+              typeof a.question_id === "string" &&
+              Array.isArray(a.selected_option_ids) &&
+              a.selected_option_ids.every((id) => typeof id === "string") &&
+              (a.text === undefined || typeof a.text === "string"),
+          ))
+    )
+      return value;
+  } catch {
+    /* Corrupt records must never be replaced with a new decision. */
+  }
+}
+export function answerSummary(t: Turn) {
+  const answer = savedAnswer(t)?.answer;
+  if (!answer)
+    return "The saved answer is unavailable or unreadable. Refresh the task before continuing.";
+  return answer.kind === "approval"
+    ? `Saved decision: ${answer.decision}.`
+    : `Saved answers: ${answer.answers.map((a) => `${a.question_id}: ${[...a.selected_option_ids, ...(a.text ? [a.text] : [])].join(", ")}`).join("; ")}`;
+}
+export function recoveryAction(
+  t: Turn,
+): "retry" | "answer" | "refresh" | "resume" | undefined {
+  if (t.mode === "model") {
+    if (!t.modelTask) return "retry"; // Model handler looks up receipt; never replays a started POST.
+    if (t.error || t.modelTask.error) return "refresh";
+    if (t.modelTask.status !== "COMPLETED") return "resume";
+    return;
+  }
+  if (!t.snapshot) return "retry";
+  if (terminal(t.snapshot) && t.savedAnswer) return "refresh";
+  if (t.savedAnswer) return savedAnswer(t) ? "answer" : "refresh";
+  if (t.snapshot.fal.pending_submission) return "refresh";
+  if (active(t.snapshot)) return "resume";
+  if (t.error) return "refresh";
+}
+export function reconcileSnapshot(
+  t: Turn,
+  s: Snapshot,
+  rejectionStatus?: number,
+): Turn {
+  if (
+    t.snapshot &&
+    (t.snapshot.id !== s.id ||
+      t.snapshot.fal.sequence_number > s.fal.sequence_number)
+  )
+    return t;
+  const next = { ...t, snapshot: preserveDisplay(t.snapshot, s) };
+  const saved = savedAnswer({ ...t, snapshot: s });
+  if (saved && !s.fal.pending_submission) {
+    const input = s.output.find(
+      (o) => o.type === "fal.input_request" && o.id === saved.input_request_id,
+    );
+    const rejected =
+      rejectionStatus !== undefined &&
+      [400, 409, 410, 422].includes(rejectionStatus);
+    if (
+      terminal(s) ||
+      (input?.type === "fal.input_request" && input.status !== "pending") ||
+      rejected
+    )
+      next.savedAnswer = undefined;
+  }
+  return next;
+}
+export function restoredAnswers(command?: AnswerCommand) {
+  return command?.answer.kind === "answers"
+    ? Object.fromEntries(
+        command.answer.answers.map((a) => [
+          a.question_id,
+          { ids: a.selected_option_ids, text: a.text || "" },
+        ]),
+      )
+    : {};
+}
+export function restoreHistory(
+  raw: string | null,
+  legacy?: (key: string) => string | null,
+): Conversation[] {
+  try {
+    const data = JSON.parse(raw || "[]");
+    if (!Array.isArray(data)) return [];
+    return data
+      .filter(
+        (c) =>
+          c &&
+          typeof c.id === "string" &&
+          typeof c.title === "string" &&
+          Array.isArray(c.turns) &&
+          c.turns.every(
+            (t: Turn) =>
+              t &&
+              typeof t.id === "string" &&
+              typeof t.prompt === "string" &&
+              typeof t.key === "string" &&
+              Array.isArray(t.references) &&
+              t.references.every(
+                (r) =>
+                  r &&
+                  typeof r.url === "string" &&
+                  typeof r.mime === "string" &&
+                  (r.name === undefined || typeof r.name === "string"),
+              ) &&
+              (!t.snapshot ||
+                (typeof t.snapshot.id === "string" &&
+                  typeof t.snapshot.status === "string" &&
+                  t.snapshot.fal &&
+                  typeof t.snapshot.fal.sequence_number === "number" &&
+                  Array.isArray(t.snapshot.pending) &&
+                  Array.isArray(t.snapshot.output) &&
+                  Array.isArray(t.snapshot.artifacts))) &&
+              (!t.modelTask ||
+                (typeof t.modelTask.id === "string" &&
+                  ["image", "video"].includes(t.modelTask.kind) &&
+                  ["IN_QUEUE", "IN_PROGRESS", "COMPLETED"].includes(
+                    t.modelTask.status,
+                  ) &&
+                  Array.isArray(t.modelTask.logs) &&
+                  t.modelTask.logs.every((log) => typeof log === "string") &&
+                  Array.isArray(t.modelTask.artifacts))),
+          ),
+      )
+      .map((c) => ({
+        ...c,
+        turns: c.turns.map((t: Turn) => {
+          if (t.savedAnswer || !t.snapshot || !legacy) return t;
+          const ids = [
+            ...t.snapshot.pending.map((q) => q.id),
+            ...(t.snapshot.fal.pending_submission
+              ? [t.snapshot.fal.pending_submission.input_request_id]
+              : []),
+          ];
+          for (const id of ids) {
+            let body: string | null = null;
+            try {
+              body = legacy(`frame.answer.${t.snapshot.id}.${id}`);
+            } catch {
+              continue;
+            }
+            if (body)
+              return { ...t, savedAnswer: { responseId: t.snapshot.id, body } };
+          }
+          return t;
+        }),
+      }));
+  } catch {
+    return [];
+  }
+}
+export function mediaIssue(
+  file: { url: string; url_expires_at?: string | null },
+  now = Date.now(),
+): string | undefined {
+  try {
+    if (new URL(file.url).protocol !== "https:")
+      return "This media file has no usable HTTPS link.";
+  } catch {
+    return "This media file has an invalid link.";
+  }
+  if (file.url_expires_at && Date.parse(file.url_expires_at) <= now)
+    return "This media link has expired. Refresh media links to check whether fal can provide a current URL.";
+}

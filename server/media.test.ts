@@ -101,9 +101,9 @@ test("generated reference actions exist only for supported files and explain exp
         reuseDisabledReason: reason,
       }),
     );
-  assert.match(render("image/png"), /Use as reference/);
+  assert.match(render("image/png"), /Refine this image/);
   assert.match(render("video/mp4"), /Use as reference/);
-  assert.doesNotMatch(render("image/gif"), /Use as reference/);
+  assert.doesNotMatch(render("image/gif"), /Refine this image|Use as reference/);
   assert.match(
     render("image/png", "2000-01-01T00:00:00Z"),
     /disabled=""[^>]+title="This media link has expired/,

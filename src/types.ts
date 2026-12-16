@@ -30,7 +30,7 @@ export type Reference = {
 };
 export type Turn = {
   mode?: "agent" | "model";
-  modelKind?: import("./model").ModelKind;
+  modelKind?: import("./model").ModelKind | "video";
   modelTask?: import("./model").ModelTask;
   modelSubmissionStarted?: boolean;
   id: string;

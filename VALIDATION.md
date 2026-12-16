@@ -2,6 +2,12 @@
 
 Final engineering phase: December 15, 2026. This report supersedes older phase counts. Historical visual evidence remains labelled in REDESIGN.md.
 
+## GoStudio fallback allowlist update
+
+Verification for this update passed with 83 automated tests, zero failures or skips, a standalone TypeScript check and the production build.
+
+The current fallback uses the six IDs listed in README.md. Synthetic queue tests check endpoint selection, editing inputs, output parsing and rejection of the retired video model on submit, status and cancel. No live fal requests were made for this update. The engineering and browser evidence below describes the earlier submission pass.
+
 ## Executed automated checks
 
 - Full suite: **81 tests passed, 0 failed, 0 skipped**, Node 22.24.0.
@@ -35,7 +41,7 @@ Browser fixture data is explicitly synthetic, never part of production generatio
 | Area                                                                                     | Status                                            |
 | ---------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | Successful live Agent image/video generation or editing                                  | **Unverified; externally blocked**                |
-| Successful live Model API image/video generation                                         | **Unverified**                                    |
+| Successful live Model API image generation/editing                                         | **Unverified**                                    |
 | Provider uploads/reference retrieval, real questions/approvals                           | **Unverified**                                    |
 | Provider idempotency, cancellation, billing/credit deduction, latency and result quality | **Unverified**                                    |
 | Local configuration/status distinction                                                   | Code/unit checked; not a live authorization proof |

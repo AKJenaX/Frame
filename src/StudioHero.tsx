@@ -12,6 +12,35 @@ export function StudioHero() {
     observer.observe(host.current);
     return () => observer.disconnect();
   }, []);
+  useEffect(() => {
+    const element = host.current;
+    if (!visible || !element) return;
+    const interactive = window.matchMedia(
+      "(min-width: 761px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)",
+    );
+    function reset() {
+      element?.style.removeProperty("--pitch");
+      element?.style.removeProperty("--yaw");
+    }
+    function tilt(event: PointerEvent) {
+      if (!element || !interactive.matches || event.pointerType === "touch")
+        return;
+      const bounds = element.getBoundingClientRect();
+      const x = (event.clientX - bounds.left) / bounds.width - 0.5;
+      const y = (event.clientY - bounds.top) / bounds.height - 0.5;
+      element.style.setProperty("--pitch", String(-y * 10) + "deg");
+      element.style.setProperty("--yaw", String(x * 14) + "deg");
+    }
+    element.addEventListener("pointermove", tilt);
+    element.addEventListener("pointerleave", reset);
+    interactive.addEventListener("change", reset);
+    return () => {
+      element.removeEventListener("pointermove", tilt);
+      element.removeEventListener("pointerleave", reset);
+      interactive.removeEventListener("change", reset);
+      reset();
+    };
+  }, [visible]);
   return (
     <div
       className="studio-hero"
@@ -24,6 +53,7 @@ export function StudioHero() {
       <div className="aperture-float">
         <div className="aperture-scene">
           <div className="aperture-frame frame-back" />
+          <div className="aperture-frame frame-core" />
           <div className="aperture-frame frame-front" />
           <div className="aperture-glass">
             <span />
@@ -31,8 +61,6 @@ export function StudioHero() {
           </div>
         </div>
       </div>
-      <span className="hero-coordinate">F / 01</span>
-      <span className="hero-caption">A FRAME FOR WHAT’S NEXT</span>
     </div>
   );
 }

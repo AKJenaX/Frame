@@ -92,3 +92,12 @@ export function generatedReference(
 export function referenceInputs(references: Reference[]) {
   return references.map(({ url, mime }) => ({ url, mime }));
 }
+
+export function editReady(references: Reference[], readyImages: Reference[]) {
+  const images = references.filter((ref) => ref.mime.startsWith("image/"));
+  return (
+    images.length > 0 &&
+    images.every((ref) => readyImages.includes(ref)) &&
+    references.every((ref) => !referenceIssue(ref))
+  );
+}

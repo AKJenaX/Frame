@@ -1,17 +1,12 @@
 import type { RefObject } from "react";
-import {
-  ArrowUp,
-  Film,
-  Image,
-  Link,
-  Paperclip,
-  Sparkles,
-  Square,
-} from "lucide-react";
+import { ArrowUp, Link, Paperclip, Sparkles, Square } from "lucide-react";
 import type { Reference } from "./types";
 import { ReferenceAttachments } from "./ReferenceAttachments";
 
 type Props = {
+  refining?: boolean;
+  onExitRefinement?: () => void;
+  onImageReady?: (ref: Reference, ready: boolean) => void;
   prompt: string;
   onPrompt: (value: string) => void;
   onSubmit: () => void;
@@ -36,20 +31,52 @@ type Props = {
   onMime: (value: Reference["mime"]) => void;
   onAttachUrl: () => void;
   modelLabel?: string;
+  modelEditing?: boolean;
 };
 
 /** Controlled presentation; App retains command persistence and network actions. */
 export function PromptComposer(props: Props) {
   const { busy, waiting, uploading, references } = props;
+  const textToImage = !!props.modelLabel && !props.modelEditing;
+  const imageTypes = "image/jpeg,image/png,image/webp";
+  const refining = props.refining;
+  const needsEditor = textToImage && (refining || references.length > 0);
+  const needsImage =
+    refining && !references.some((ref) => ref.mime.startsWith("image/"));
+  const canSend =
+    props.canSend &&
+    !needsEditor &&
+    !needsImage &&
+    (!props.modelEditing ||
+      (references.length > 0 &&
+        references.every((ref) => ref.mime.startsWith("image/"))));
   return (
     <>
       <div className={`composer ${busy ? "is-processing" : ""}`}>
         <div className="composer-caption">
           <span>
-            <Sparkles size={13} /> FROM IDEA TO IMAGE & MOTION
+            <Sparkles size={13} />{" "}
+            {refining ? "REFINE THIS IMAGE" : "IMAGE BRIEF"}
           </span>
-          <span>FRAME STUDIO</span>
+          {refining ? (
+            <button
+              type="button"
+              className="exit-edit"
+              disabled={busy || uploading}
+              onClick={props.onExitRefinement}
+            >
+              Exit refinement &amp; clear references
+            </button>
+          ) : null}
         </div>
+        {(refining || needsEditor) && (
+          <p className="edit-intent" role="status">
+            {needsEditor && "Choose an Image editing model above. "}
+            {needsImage
+              ? "Attach an image to refine."
+              : "Describe what to change and what to keep, then press Send."}
+          </p>
+        )}
         <label className="sr-only" htmlFor="prompt">
           Describe your creative idea
         </label>
@@ -58,7 +85,9 @@ export function PromptComposer(props: Props) {
           placeholder={
             waiting
               ? "Answer the question above to continue…"
-              : "Describe a scene. Set a mood. Bring an idea to life…"
+              : refining
+                ? "Keep the composition, soften the light…"
+                : "Describe the image you want to create…"
           }
           value={props.prompt}
           disabled={busy || waiting}
@@ -71,7 +100,7 @@ export function PromptComposer(props: Props) {
               !event.nativeEvent.isComposing
             ) {
               event.preventDefault();
-              props.onSubmit();
+              if (canSend) props.onSubmit();
             }
           }}
         />
@@ -79,6 +108,7 @@ export function PromptComposer(props: Props) {
           references={references}
           disabled={busy || uploading}
           onRemove={props.onRemove}
+          onImageReady={props.onImageReady}
         />
         {props.notice && (
           <p className="reference-notice" role="status">
@@ -91,13 +121,14 @@ export function PromptComposer(props: Props) {
               type="button"
               className="attachment-button"
               disabled={
-                !!props.modelLabel ||
-                busy ||
-                uploading ||
-                references.length >= 4
+                textToImage || busy || uploading || references.length >= 4
               }
-              title="Upload a reference"
-              aria-label="Upload image or video reference"
+              title="Selecting a file uploads it to fal storage"
+              aria-label={
+                props.modelEditing
+                  ? "Upload image reference"
+                  : "Upload image or video reference"
+              }
               onClick={() => props.fileInput.current?.click()}
             >
               <Paperclip size={17} />
@@ -109,10 +140,7 @@ export function PromptComposer(props: Props) {
               aria-label="Attach media URL"
               aria-expanded={props.urlOpen}
               disabled={
-                !!props.modelLabel ||
-                busy ||
-                uploading ||
-                references.length >= 4
+                textToImage || busy || uploading || references.length >= 4
               }
               onClick={props.onToggleUrl}
             >
@@ -139,28 +167,30 @@ export function PromptComposer(props: Props) {
               type="button"
               className="send"
               aria-label="Send creative request"
-              disabled={!props.canSend}
+              disabled={!canSend}
               onClick={props.onSubmit}
             >
-              <ArrowUp size={20} />
+              <span>Send</span> <ArrowUp size={17} />
             </button>
           )}
         </div>
         <input
           className="sr-only"
-          disabled={
-            !!props.modelLabel || busy || uploading || references.length >= 4
-          }
+          disabled={textToImage || busy || uploading || references.length >= 4}
           tabIndex={-1}
           ref={props.fileInput}
           type="file"
-          accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
+          accept={
+            props.modelEditing
+              ? imageTypes
+              : imageTypes + ",video/mp4,video/webm"
+          }
           onChange={(event) => {
             if (event.target.files?.[0]) props.onUpload(event.target.files[0]);
             event.target.value = "";
           }}
         />
-        {props.urlOpen && !props.modelLabel && (
+        {props.urlOpen && !textToImage && (
           <form
             className="url-form"
             onSubmit={(event) => {
@@ -189,8 +219,12 @@ export function PromptComposer(props: Props) {
               <option value="image/png">PNG image</option>
               <option value="image/jpeg">JPEG image</option>
               <option value="image/webp">WebP image</option>
-              <option value="video/mp4">MP4 video</option>
-              <option value="video/webm">WebM video</option>
+              {!props.modelEditing && (
+                <>
+                  <option value="video/mp4">MP4 video</option>
+                  <option value="video/webm">WebM video</option>
+                </>
+              )}
             </select>
             <button
               className="secondary"
@@ -203,15 +237,18 @@ export function PromptComposer(props: Props) {
       </div>
       <div className="composer-hint">
         <span>
-          {props.modelLabel ? (
-            "Model API · text only · no Agent memory · may incur charges"
-          ) : uploading ? (
-            "Uploading reference…"
+          {uploading ? (
+            <span role="status">Uploading file to fal storage…</span>
+          ) : textToImage ? (
+            "Text-to-image · prompt only"
           ) : (
             <>
-              <Image size={12} /> Images <span className="hint-dot">·</span>
-              <Film size={12} /> Videos <span className="hint-dot">·</span> Up
-              to 4 references
+              {props.modelEditing
+                ? "Image editing · attach 1–4 image references"
+                : "Up to 4 references"}
+              <br />
+              Selecting a file uploads it to fal storage. HTTPS links attach
+              without uploading.
             </>
           )}
         </span>

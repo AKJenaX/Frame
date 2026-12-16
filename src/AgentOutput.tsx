@@ -2,7 +2,8 @@ import { Fragment } from "react";
 import { Check, Sparkles } from "lucide-react";
 import type { AgentAnswer, AgentInputRequest } from "@fal-ai/client";
 import type { AnswerCommand, Snapshot } from "./types";
-import { orderedOutput } from "./output";
+import { active } from "./recovery";
+import { agentStatus, orderedOutput } from "./output";
 import { ArtifactCards, MediaResults, type UseReference } from "./MediaResults";
 import { Questions } from "./Questions";
 
@@ -38,8 +39,19 @@ export function AgentOutput({
   reuseDisabledReason?: string;
 }) {
   const output = orderedOutput(snapshot);
+  const status = agentStatus(snapshot, output);
+  const operations = output.filter((item) => item.type === "fal.operation");
   return (
     <>
+      <div
+        className="status"
+        role="status"
+        data-state={snapshot.status}
+        data-failures={status.failed > 0}
+      >
+        <span className={active(snapshot) ? "pulse" : ""} />
+        {status.label}
+      </div>
       {output.map((item) => (
         <Fragment key={item.id}>
           {item.type === "message" ? (
@@ -77,15 +89,34 @@ export function AgentOutput({
                     : ""}
                   {item.error ? ` · ${item.error.message}` : ""}
                 </small>
+                <small className="operation-id">Operation {item.id}</small>
               </div>
             </div>
           ) : item.type === "fal.artifact" ? (
-            <ArtifactCards
-              artifacts={[item]}
-              prompt={prompt}
-              onUseReference={onUseReference}
-              reuseDisabledReason={reuseDisabledReason}
-            />
+            <>
+              <small className="operation-id">
+                Artifact {item.id}
+                {item.produced_by
+                  ? " · Produced by " + item.produced_by
+                  : operations
+                      .filter((op) => op.artifact_ids?.includes(item.id))
+                      .map((op) => " · Linked operation " + op.id)}
+              </small>
+              <ArtifactCards
+                artifacts={[item]}
+                prompt={prompt}
+                onUseReference={onUseReference}
+                reuseDisabledReason={reuseDisabledReason}
+              />
+              {status.failed > 0 &&
+                item.files?.some((file) => file.role !== "thumbnail") && (
+                  <p className="result-warning">
+                    {status.failed}{" "}
+                    {status.failed === 1 ? "operation" : "operations"} failed in
+                    this response. See details above.
+                  </p>
+                )}
+            </>
           ) : item.type === "fal.input_request" ? (
             (() => {
               const pending = snapshot.pending.find(

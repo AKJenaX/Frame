@@ -22,6 +22,7 @@ import {
   savedAnswer,
   answerSummary,
   recoveryAction,
+  retiredModelTurn,
   reconcileSnapshot,
   restoreHistory,
 } from "./recovery";
@@ -30,6 +31,8 @@ import { AgentOutput } from "./AgentOutput";
 import { ArtifactCards } from "./MediaResults";
 import {
   MODEL_IDS,
+  isModelKind,
+  isEditingModel,
   modelRequestBody,
   modelSubmission,
   taskPath,
@@ -39,6 +42,8 @@ import { useConversationScroll } from "./useConversationScroll";
 import { ReferenceAttachments } from "./ReferenceAttachments";
 import {
   addReference,
+  editReady,
+  supportedReferenceMime,
   removeReference,
   generatedReference,
   referenceInputs,
@@ -58,6 +63,8 @@ import { sessionValue, saveSessionValue } from "./storage";
 import { readDiagnostic, diagnosticLabel } from "./diagnostics";
 import "./styles.css";
 
+const refinementExample =
+  "Edit the attached image. Keep the subject and framing, soften the shadows and add warm golden-hour light.";
 const examples = [
   {
     kind: "PRODUCT PHOTOGRAPHY",
@@ -76,12 +83,12 @@ const examples = [
     label: "Build a new world",
   },
   {
-    kind: "MOTION & STORY",
-    title: "Give your next idea a little motion.",
-    prompt:
-      "Create a 5 second video of a translucent glass sphere slowly rotating over a lavender pedestal, soft studio lighting, minimal composition.",
+    kind: "IMAGE REFINEMENT",
+    title: "Same scene, softer light.",
+    refine: true,
+    prompt: refinementExample,
     art: "orb",
-    label: "Make a short film",
+    label: "Start with a reference",
   },
 ];
 function readHistory(): Conversation[] {
@@ -128,6 +135,9 @@ function App() {
   const [chats, setChats] = useState<Conversation[]>(readHistory),
     [selected, setSelected] = useState<string | null>(null),
     [prompt, setPrompt] = useState(""),
+    [starter, setStarter] = useState<(typeof examples)[number]>(),
+    [refining, setRefining] = useState(false),
+    [readyImages, setReadyImages] = useState<Reference[]>([]),
     [refs, setRefs] = useState<Reference[]>([]),
     [busy, setBusy] = useState(false),
     [uploading, setUploading] = useState(false),
@@ -150,6 +160,40 @@ function App() {
   const [cancelling, setCancelling] = useState(false);
   const [mode, setMode] = useState<"agent" | "model">("agent");
   const [modelKind, setModelKind] = useState<ModelKind>("image");
+  const modelEditing = mode === "model" && isEditingModel(modelKind);
+  const textToImage = mode === "model" && !modelEditing;
+  function resetAttachments() {
+    setStarter(undefined);
+    setRefining(false);
+    setReadyImages([]);
+    setRefs([]);
+    setReferenceNotice("");
+    setUrlOpen(false);
+    setUrl("");
+  }
+  function chooseExample(example: (typeof examples)[number]) {
+    if (uploading || busyRef.current) return;
+    const keepDraft = example.refine && (!starter || starter === example);
+    if (!keepDraft) resetAttachments();
+    setStarter(example);
+    setError("");
+    setRefining(!!example.refine);
+    if (!keepDraft || !prompt.trim()) setPrompt(example.prompt);
+  }
+  // Recheck a time-limited link even when the draft stays idle.
+  const [, checkExpiry] = useState(0);
+  useEffect(() => {
+    if (!refining && !modelEditing) return;
+    const timers = refs.map((ref) => {
+      const delay = Date.parse(ref.url_expires_at || "") - Date.now();
+      if (delay > 0 && delay <= 2147483647)
+        return window.setTimeout(() => checkExpiry((n) => n + 1), delay + 1);
+    });
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [refs, refining, modelEditing]);
+  function editBlocked() {
+    return (refining || modelEditing) && !editReady(refs, readyImages);
+  }
   const chat = chats.find((c) => c.id === selected),
     last = chat?.turns.at(-1),
     waiting =
@@ -451,15 +495,22 @@ function App() {
   function submit() {
     if (
       !prompt.trim() ||
+      editBlocked() ||
       busyRef.current ||
       waiting ||
       uploading ||
       unresolved(last)
     )
       return;
-    if (mode === "model" && (refs.length || prompt.trim().length > 2000)) {
+    if (
+      mode === "model" &&
+      (prompt.trim().length > 2000 ||
+        (modelEditing
+          ? !refs.length || refs.some((ref) => !ref.mime.startsWith("image/"))
+          : refs.length > 0))
+    ) {
       setError(
-        "These Model API endpoints support text only, up to 2000 characters. Remove references or select Agent SDK mode.",
+        "Model API prompts support up to 2000 characters. Image editing needs 1–4 image references. Text-to-image takes no references.",
       );
       return;
     }
@@ -513,8 +564,7 @@ function App() {
     }
     setSelected(cid);
     setPrompt("");
-    setRefs([]);
-    setReferenceNotice("");
+    resetAttachments();
     setSample(false);
     void run(cid, turn);
   }
@@ -570,7 +620,12 @@ function App() {
   }
   async function stop(t: Turn | undefined = last) {
     if (chat && t?.mode === "model") {
-      if (!t.modelTask || t.modelTask.status === "COMPLETED" || cancelling)
+      if (
+        retiredModelTurn(t) ||
+        !t.modelTask ||
+        t.modelTask.status === "COMPLETED" ||
+        cancelling
+      )
         return;
       setCancelling(true);
       try {
@@ -630,18 +685,24 @@ function App() {
     }
   }
   function attachReference(reference: Reference) {
-    if (mode === "model") {
-      setError(
-        "Select Agent SDK mode to use references. These Model API endpoints accept text only.",
-      );
+    const generatedImage =
+      reference.source === "generated" && reference.mime.startsWith("image/");
+    if (
+      (textToImage && !generatedImage) ||
+      (modelEditing && !reference.mime.startsWith("image/"))
+    ) {
+      setError("Choose an image-editing model and attach an image reference.");
       return false;
     }
     if (busyRef.current || uploading) return false;
     try {
       setRefs(addReference(refs, reference));
+      if (generatedImage) setRefining(true);
       setError("");
       setReferenceNotice(
-        "Reference added. Nothing is sent until you submit your request.",
+        reference.source === "url"
+          ? "HTTPS link attached. No file upload needed."
+          : "",
       );
       return true;
     } catch (e) {
@@ -659,17 +720,24 @@ function App() {
     }
   };
   async function upload(f: File) {
-    if (mode === "model") return;
-    if (busyRef.current || uploading) return;
+    if (textToImage || busyRef.current || uploading) return;
+    if (
+      modelEditing &&
+      (!supportedReferenceMime(f.type) || !f.type.startsWith("image/"))
+    ) {
+      setError("Image editing accepts JPEG, PNG or WebP references.");
+      return;
+    }
     setError("");
     if (refs.length >= 4) {
       setError("Use up to 4 references per request.");
       return;
     }
     if (!f.size || f.size > 10 * 1024 * 1024) {
-      setError("Choose a file smaller than 10 MB.");
+      setError("Choose a nonempty file up to 10 MB.");
       return;
     }
+    setReferenceNotice("");
     setUploading(true);
     try {
       const data = await new Promise<string>((resolve, reject) => {
@@ -683,10 +751,15 @@ function App() {
       ).json();
       setRefs(addReference(refs, { ...ref, name: f.name, source: "upload" }));
       setReferenceNotice(
-        "Uploaded reference added. Nothing is sent until you submit your request.",
+        "File uploaded to fal storage. Send starts the creative request.",
       );
     } catch (e) {
-      setError((e as Error).message);
+      setError(
+        "Upload failed. " +
+          (e instanceof Error
+            ? e.message
+            : "Could not read the file. Choose it again."),
+      );
     } finally {
       setUploading(false);
     }
@@ -696,8 +769,7 @@ function App() {
     setSelected(null);
     setSample(false);
     setPrompt("");
-    setRefs([]);
-    setReferenceNotice("");
+    resetAttachments();
     setError("");
     setMobile(false);
   }
@@ -772,8 +844,7 @@ function App() {
                     setMobile(false);
                     setError("");
                     setPrompt("");
-                    setRefs([]);
-                    setReferenceNotice("");
+                    resetAttachments();
                   }}
                 >
                   <MessageSquare size={14} />
@@ -799,7 +870,7 @@ function App() {
             <span className="tiny-star">✳</span>
             <div>
               A little space. Endless possibility.
-              <p>Images & motion, powered by fal</p>
+              <p>Image studio powered by fal</p>
             </div>
           </div>
           <button className="profile" onClick={() => setShowToken(true)}>
@@ -854,27 +925,31 @@ function App() {
               <div className="hero-grid">
                 <div className="hero-copy">
                   <div className="eyebrow">
-                    <span /> YOUR CREATIVE STUDIO
+                    <span /> CONVERSATIONAL AI IMAGE STUDIO
                   </div>
                   <h1>
-                    Give your ideas
+                    Create images.
                     <br />
-                    <em>a new dimension.</em>
+                    <em>Refine by chat.</em>
                   </h1>
                   <p className="intro">
-                    Create images. Direct films. Make it yours.
-                    <br />
-                    Bring a prompt or a reference. Frame helps shape what comes
-                    next.
+                    Describe an idea or bring a reference. Tell Frame what to
+                    change and what to keep.
                   </p>
-                  <div className="hero-capabilities">
-                    <span>Image creation & editing</span>
-                    <span>Video & motion</span>
-                  </div>
                 </div>
                 <StudioHero />
               </div>
               <div className="welcome-composer">{composer()}</div>
+              <button
+                className="sample-link"
+                onClick={() => {
+                  setSample(true);
+                  setError("");
+                }}
+              >
+                Explore an illustrative sample · No credits needed{" "}
+                <ArrowUpRight size={14} />
+              </button>
               <div className="inspiration-heading">
                 <span>Start with a direction</span>
                 <span>EXAMPLE PROMPTS</span>
@@ -885,15 +960,12 @@ function App() {
                     key={e.art}
                     className="inspiration"
                     onClick={() => {
-                      setPrompt(e.prompt);
+                      chooseExample(e);
                       document.getElementById("prompt")?.focus();
                     }}
                   >
                     <div className="starter-art">
                       <StudioArt type={e.art} />
-                      <span className="starter-index">
-                        0{examples.indexOf(e) + 1}
-                      </span>
                     </div>
                     <div className="card-copy">
                       <small>{e.kind}</small>
@@ -906,16 +978,6 @@ function App() {
                   </button>
                 ))}
               </div>
-              <button
-                className="sample-link"
-                onClick={() => {
-                  setSample(true);
-                  setError("");
-                }}
-              >
-                Curious how it works? Explore a sample conversation{" "}
-                <ArrowUpRight size={14} />
-              </button>
             </div>
           ) : (
             <div className="thread" ref={thread}>
@@ -948,15 +1010,15 @@ function App() {
                       className="secondary"
                       onClick={() => {
                         setSample(false);
-                        setPrompt(examples[0].prompt);
+                        chooseExample(examples[0]);
                       }}
                     >
                       Try this prompt <ArrowUpRight size={14} />
                     </button>
                   </div>
                   <p className="assistant-text">
-                    Once connected, you can ask me to change the lighting or
-                    turn a still into a short film.
+                    To refine a generated image, choose Refine this image and
+                    describe a change, such as softer light on the bottle.
                   </p>
                 </>
               ) : (
@@ -978,8 +1040,12 @@ function App() {
                     {t.mode === "model" ? (
                       <>
                         <p className="assistant-text">
-                          Model API · {MODEL_IDS[t.modelKind || "image"]} ·
-                          independent text prompt
+                          Model API ·{" "}
+                          {t.modelTask?.model ||
+                            (isModelKind(t.modelKind)
+                              ? MODEL_IDS[t.modelKind]
+                              : "Saved task")}
+                          {retiredModelTurn(t) && " · Archived video fallback"}
                         </p>
                         {t.modelTask ? (
                           <>
@@ -1011,10 +1077,10 @@ function App() {
                               prompt={t.prompt}
                               onUseReference={reuseGenerated}
                               reuseDisabledReason={
-                                mode === "model"
-                                  ? "Select Agent SDK mode to use this result as a reference."
-                                  : busy || unresolved(last)
-                                    ? "Finish or recover the current task first."
+                                busy || uploading || unresolved(last)
+                                  ? "Finish or recover the current task first."
+                                  : refs.length >= 4
+                                    ? "Remove a reference before adding another."
                                     : undefined
                               }
                             />
@@ -1034,13 +1100,15 @@ function App() {
                                 )}
                               </p>
                             )}
-                            <button
-                              className="secondary"
-                              disabled={busy}
-                              onClick={() => void refresh(t)}
-                            >
-                              Refresh media links / Model API result
-                            </button>
+                            {!retiredModelTurn(t) && (
+                              <button
+                                className="secondary"
+                                disabled={busy}
+                                onClick={() => void refresh(t)}
+                              >
+                                Refresh media links / Model API result
+                              </button>
+                            )}
                             <p className="composer-hint">
                               Result URLs can expire; refreshing cannot
                               guarantee renewed links. Request ID:{" "}
@@ -1049,39 +1117,26 @@ function App() {
                           </>
                         ) : (
                           <div className="assistant-text">
-                            {busy
-                              ? "Submitting to the Model API queue…"
-                              : "No request ID received. Recover the saved submission receipt without sending another generation."}
+                            {retiredModelTurn(t)
+                              ? "This saved video model is outside the current allowlist."
+                              : busy
+                                ? "Submitting to the Model API queue…"
+                                : "No request ID received. Recover the saved submission receipt without sending another generation."}
                           </div>
                         )}
                       </>
                     ) : t.snapshot ? (
                       <>
-                        <div
-                          className="status"
-                          role="status"
-                          data-state={t.snapshot.status}
-                        >
-                          <span className={active(t.snapshot) ? "pulse" : ""} />
-                          {t.snapshot.fal.phase === "waiting_for_input"
-                            ? "Your input is needed"
-                            : t.snapshot.status.replaceAll("_", " ")}
-                        </div>
                         <AgentOutput
                           snapshot={t.snapshot}
                           prompt={t.prompt}
                           onUseReference={reuseGenerated}
                           reuseDisabledReason={
-                            mode === "model"
-                              ? "Select Agent SDK mode to reuse media as a reference."
-                              : refs.length >= 4
-                                ? "Use up to 4 references. Remove one before reusing another result."
-                                : busy ||
-                                    uploading ||
-                                    waiting ||
-                                    unresolved(last)
-                                  ? "Finish or recover the current task before adding a generated reference."
-                                  : undefined
+                            refs.length >= 4
+                              ? "Use up to 4 references. Remove one before reusing another result."
+                              : busy || uploading || waiting || unresolved(last)
+                                ? "Finish or recover the current task before adding a generated reference."
+                                : undefined
                           }
                           onRefresh={() => void refresh(t, true)}
                           disabled={busy}
@@ -1165,6 +1220,7 @@ function App() {
                     )}
                     {((t.snapshot && !terminal(t.snapshot)) ||
                       (t.mode === "model" &&
+                        !retiredModelTurn(t) &&
                         t.modelTask &&
                         t.modelTask.status !== "COMPLETED")) && (
                       <button
@@ -1231,32 +1287,44 @@ function App() {
           </label>
           {mode === "model" && (
             <label>
-              Output{" "}
+              Model{" "}
               <select
-                aria-label="Model API output type"
+                aria-label="Model API model"
                 value={modelKind}
-                disabled={busy}
-                onChange={(e) => setModelKind(e.target.value as ModelKind)}
+                disabled={busy || uploading}
+                onChange={(e) => {
+                  if (!isModelKind(e.target.value)) return;
+                  setModelKind(e.target.value);
+                  setUrlOpen(false);
+                  setMime("image/png");
+                }}
               >
-                <option value="image">Image · FLUX Schnell</option>
-                <option value="video">Video · MiniMax Video-01</option>
+                {([false, true] as const).map((editing) => (
+                  <optgroup
+                    key={String(editing)}
+                    label={editing ? "Image editing" : "Text-to-image"}
+                  >
+                    {(Object.keys(MODEL_IDS) as ModelKind[])
+                      .filter((kind) => isEditingModel(kind) === editing)
+                      .map((kind) => (
+                        <option key={kind} value={kind}>
+                          {MODEL_IDS[kind]}
+                        </option>
+                      ))}
+                  </optgroup>
+                ))}
               </select>
             </label>
           )}
           <small>
             {mode === "model"
-              ? "Model API · independent text prompts, no references or Agent memory. Paid API credits required; no automatic fallback."
-              : "Agent SDK · fal Support reports paid credits are required; free browser allowances do not apply. A configured key does not prove access."}
+              ? "Independent image requests may use credits."
+              : "The Agent selects models. Requests may use credits."}
           </small>
         </div>
         <PromptComposer
-          modelLabel={
-            mode === "model"
-              ? modelKind === "image"
-                ? "FLUX Schnell"
-                : "MiniMax Video-01"
-              : undefined
-          }
+          modelLabel={mode === "model" ? MODEL_IDS[modelKind] : undefined}
+          modelEditing={modelEditing}
           prompt={prompt}
           onPrompt={setPrompt}
           onSubmit={submit}
@@ -1265,21 +1333,42 @@ function App() {
           uploading={uploading}
           cancelling={cancelling}
           references={refs}
+          refining={refining}
+          onExitRefinement={() => {
+            resetAttachments();
+            setError("");
+            document.getElementById("prompt")?.focus();
+          }}
+          onImageReady={(ref, ready) =>
+            setReadyImages((current) => {
+              const remaining = current.filter((item) => item !== ref);
+              return ready ? [...remaining, ref] : remaining;
+            })
+          }
           notice={referenceNotice}
           error={error}
           onRemove={(index) => {
+            setReadyImages((current) =>
+              current.filter((item) => item !== refs[index]),
+            );
             setRefs((current) => removeReference(current, index));
             setReferenceNotice("");
           }}
           onUpload={(f) => void upload(f)}
           fileInput={file}
           canSend={
-            !!prompt.trim() && !waiting && !uploading && !unresolved(last)
+            !!prompt.trim() &&
+            !editBlocked() &&
+            !waiting &&
+            !uploading &&
+            !unresolved(last)
           }
           canCancel={
             !cancelling &&
             ((!!last?.snapshot && !terminal(last.snapshot)) ||
-              (!!last?.modelTask && last.modelTask.status !== "COMPLETED"))
+              (!!last?.modelTask &&
+                !retiredModelTurn(last) &&
+                last.modelTask.status !== "COMPLETED"))
           }
           onCancel={() => void stop()}
           urlOpen={urlOpen}

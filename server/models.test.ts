@@ -13,6 +13,8 @@ import {
 } from "./models.js";
 import {
   MODEL_IDS,
+  isModelKind,
+  isEditingModel,
   modelRequestBody,
   modelSubmission,
   taskPath,
@@ -31,6 +33,10 @@ const command = () => ({
   prompt: "Synthetic fixture, never generated",
   references: [],
 });
+const editReference = {
+  url: "https://fixtures.invalid/reference.png",
+  mime: "image/png" as const,
+};
 const turn = (): Turn => ({
   ...command(),
   mode: "model",
@@ -49,6 +55,8 @@ test("model command validates prompt, model selection, UUID and strict text-only
     { prompt: " " },
     { prompt: "x".repeat(2001) },
     { kind: "other" },
+    { kind: "video" },
+    { kind: "constructor" },
     { key: "bad" },
     { references: [{ url: "https://fixtures.invalid/ref.png" }] },
     { previousId: "agent-response" },
@@ -57,10 +65,26 @@ test("model command validates prompt, model selection, UUID and strict text-only
       modelCommand.safeParse({ ...command(), ...patch }).success,
       false,
     );
-  assert.equal(
-    modelCommand.safeParse({ ...command(), kind: "video" }).success,
-    true,
-  );
+  for (const kind of ["nano-banana-edit", "gpt-image-edit"]) {
+    assert.ok(
+      modelCommand.safeParse({
+        ...command(),
+        kind,
+        references: [editReference],
+      }).success,
+    );
+    for (const references of [
+      [],
+      [{ ...editReference, mime: "video/mp4" }],
+      [{ ...editReference, url: "http://fixtures.invalid/ref.png" }],
+      Array(5).fill(editReference),
+    ]) {
+      assert.equal(
+        modelCommand.safeParse({ ...command(), kind, references }).success,
+        false,
+      );
+    }
+  }
 });
 test("image normalization preserves provider URLs and identifies Model API source", () => {
   const files = normalizeModelResult("image", "request", image);
@@ -68,12 +92,12 @@ test("image normalization preserves provider URLs and identifies Model API sourc
   assert.equal(files[0].metadata?.source, "fal Model API");
   assert.equal(files[0].media_type, "image");
 });
-test("video normalization handles documented absent MIME and preserves the video URL", () => {
-  const file = normalizeModelResult("video", "request", {
-    video: { url: "https://fixtures.invalid/video.mp4" },
+test("edited image normalization uses the model output format when MIME is absent", () => {
+  const file = normalizeModelResult("gpt-image-edit", "request", {
+    images: [editReference],
   })[0];
-  assert.equal(file.files?.[0].mime_type, "video/mp4");
-  assert.equal(file.media_type, "video");
+  assert.equal(file.files?.[0].mime_type, "image/png");
+  assert.equal(file.metadata?.model, "openai/gpt-image-2/edit");
 });
 test("missing, insecure and wrong-type model media are visible errors", () => {
   for (const data of [
@@ -183,7 +207,7 @@ test("HTTP submission and receipt recovery retain safe credit diagnostics on 403
 });
 
 async function fixture(
-  run: (base: string, calls: string[]) => Promise<void>,
+  run: (base: string, calls: string[], inputs: unknown[]) => Promise<void>,
   failure?: number,
   timeout = 30000,
   behavior: {
@@ -194,10 +218,11 @@ async function fixture(
   } = {},
 ) {
   const calls: string[] = [];
+  const inputs: unknown[] = [];
   const queue = {
     submit: async (model: string, options: { input: unknown }) => {
       calls.push(`submit:${model}`);
-      assert.ok(options.input);
+      inputs.push(options.input);
       if (failure) throw { status: failure, body: behavior.failureBody };
       if (behavior.hangSubmit) return new Promise(() => {});
       return {
@@ -218,12 +243,7 @@ async function fixture(
     result: async (model: string) => {
       calls.push(`result:${model}`);
       if (behavior.resultFailure) throw { status: behavior.resultFailure };
-      return {
-        data:
-          model === MODEL_IDS.image
-            ? image
-            : { video: { url: "https://fixtures.invalid/result.mp4" } },
-      };
+      return { data: image };
     },
     cancel: async (model: string) => {
       calls.push(`cancel:${model}`);
@@ -245,6 +265,7 @@ async function fixture(
     await run(
       `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
       calls,
+      inputs,
     );
   } finally {
     await new Promise<void>((resolve, reject) =>
@@ -295,35 +316,86 @@ test("unknown receipt refuses replay and validation prevents upstream calls", as
     assert.deepEqual(calls, []);
   });
 });
-test("image and video lifecycle exposes actual status, logs and normalized files", async () => {
-  await fixture(async (base, calls) => {
-    for (const kind of ["image", "video"] as const) {
-      const task = await (
-        await post(base, "/models", { ...command(), kind })
+test("all six allowed endpoints submit the correct input and use the same endpoint for status and result", async () => {
+  assert.deepEqual(Object.values(MODEL_IDS), [
+    "fal-ai/flux/schnell",
+    "fal-ai/flux/dev",
+    "google/nano-banana-2.1",
+    "openai/gpt-image-2",
+    "google/nano-banana-2.1/edit",
+    "openai/gpt-image-2/edit",
+  ]);
+  await fixture(async (base, calls, inputs) => {
+    for (const kind of Object.keys(MODEL_IDS).filter(isModelKind)) {
+      const references = isEditingModel(kind) ? [editReference] : [];
+      const body = { ...command(), kind, references };
+      const response = await post(base, "/models", body);
+      assert.equal(response.status, 200);
+      const task = await response.json();
+      const result = await (
+        await fetch(base + taskPath({ ...turn(), modelTask: task }))
       ).json();
-      const path = taskPath({ ...turn(), modelTask: task });
-      const result = await (await fetch(base + path)).json();
       assert.equal(result.mode, "model");
       assert.equal(result.status, "COMPLETED");
-      assert.equal(result.artifacts[0].media_type, kind);
+      assert.equal(result.artifacts[0].media_type, "image");
       assert.deepEqual(result.logs, ["Synthetic provider progress"]);
       assert.equal(unresolved({ ...turn(), modelTask: result }), false);
+      const expectedOptions =
+        kind === "image" || kind === "flux-dev"
+          ? {
+              image_size: "landscape_16_9",
+              output_format: "jpeg",
+              enable_safety_checker: true,
+            }
+          : { output_format: "png" };
+      assert.deepEqual(inputs.at(-1), {
+        prompt: body.prompt,
+        num_images: 1,
+        ...expectedOptions,
+        ...(references.length ? { image_urls: [editReference.url] } : {}),
+      });
+      assert.deepEqual(
+        calls.slice(-3),
+        ["submit", "status", "result"].map(
+          (operation) => operation + ":" + MODEL_IDS[kind],
+        ),
+      );
     }
-    assert.ok(!calls.includes("agent"));
   });
+});
+test("retired video is rejected by submit, status and cancel without invoking the queue", async () => {
+  await fixture(async (base, calls) => {
+    assert.equal(
+      (await post(base, "/models", { ...command(), kind: "video" })).status,
+      400,
+    );
+    assert.equal(
+      (await fetch(base + "/models/tasks/video/synthetic-request")).status,
+      400,
+    );
+    assert.equal(
+      (await post(base, "/models/tasks/video/synthetic-request/cancel", {}))
+        .status,
+      400,
+    );
+    assert.deepEqual(calls, []);
+  });
+  const archived = { ...turn(), modelKind: "video" as const };
+  assert.equal(recoveryAction(archived), undefined);
+  assert.throws(() => modelSubmission(archived), /allowed/);
 });
 test("cancellation reports only requested because alpha.4 discards provider confirmation", async () => {
   await fixture(async (base, calls) => {
     const response = await post(
       base,
-      "/models/tasks/video/synthetic-request/cancel",
+      "/models/tasks/gpt-image-edit/synthetic-request/cancel",
       {},
     );
     const data = await response.json();
     assert.equal(data.cancelRequested, true);
     assert.equal(data.status, undefined);
     assert.match(data.message, /may still finish/);
-    assert.deepEqual(calls, [`cancel:${MODEL_IDS.video}`]);
+    assert.deepEqual(calls, [`cancel:${MODEL_IDS["gpt-image-edit"]}`]);
   });
 });
 test("upstream 403 is Model-specific, retained by receipt and never triggers Agent fallback", async () => {
@@ -379,7 +451,7 @@ test("completed queue status retains result/credit errors instead of claiming su
   await fixture(
     async (base) => {
       const task = await (
-        await fetch(base + "/models/tasks/video/synthetic-request")
+        await fetch(base + "/models/tasks/gpt-image-edit/synthetic-request")
       ).json();
       assert.equal(task.status, "COMPLETED");
       assert.equal(task.error.status, 402);

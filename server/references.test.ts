@@ -149,7 +149,10 @@ test("generated image/video reuse only invokes the composer callback and preserv
       },
     });
     assert.equal(button.props.type, "button");
-    assert.equal(button.props.children, "Use as reference");
+    assert.equal(
+      button.props.children,
+      original === image ? "Refine this image" : "Use as reference",
+    );
     button.props.onClick();
     assert.equal(composer.at(-1)?.source, "generated");
     assert.equal(composer.at(-1)?.mime, original.mime);
@@ -209,7 +212,12 @@ test("old conversations reopen with URL labels; new metadata persists separately
     references: [{ url: image.url, mime: image.mime }],
   };
   legacy.requestBody = requestBody(legacy);
-  const modern: Turn = { ...legacy, id: "modern", references: [image, video], requestBody: undefined };
+  const modern: Turn = {
+    ...legacy,
+    id: "modern",
+    references: [image, video],
+    requestBody: undefined,
+  };
   modern.requestBody = requestBody({
     ...modern,
     references: referenceInputs(modern.references),

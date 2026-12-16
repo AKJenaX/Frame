@@ -431,3 +431,38 @@ test("scroll following handles near-bottom growth, deliberate upward movement an
     true,
   );
 });
+
+test("mixed outcomes retain failed operations and the linked image after completion", () => {
+  const failed: AgentOperation = {
+    ...operation,
+    id: "denied",
+    artifact_ids: [],
+    status: "failed",
+    error: { code: "forbidden", message: "Access denied" },
+  };
+  const initial = snapshot([failed, { ...failed, id: "denied-2" }, operation]);
+  const final = snapshot([{ ...operation, status: "completed" }, artifact], 2);
+  final.status = "completed";
+  const html = render(reconcileSnapshot(turn(initial), final).snapshot!);
+  assert.match(html, /completed · Image link returned · 2 operations failed/);
+  assert.equal(html.split("Access denied").length - 1, 2);
+  assert.match(html, /Artifact image · Linked operation operation/);
+  assert.match(
+    html,
+    /Refine this image[\s\S]*2 operations failed in this response/,
+  );
+  assert.doesNotMatch(
+    render(snapshot([{ ...operation, status: "completed" }, artifact])),
+    /result-warning/,
+  );
+  assert.match(html, /city.png/);
+  assert.doesNotMatch(html, /image loaded/i);
+  const unlinked = render(snapshot([failed, artifact]));
+  assert.match(unlinked, /1 operation failed in this response/);
+  assert.doesNotMatch(unlinked, /Linked operation|Produced by/);
+  assert.doesNotMatch(render(snapshot([failed])), /Image link returned/);
+  assert.match(
+    render(snapshot([{ ...artifact, produced_by: "op-id" }])),
+    /Produced by op-id/,
+  );
+});

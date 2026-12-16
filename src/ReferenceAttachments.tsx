@@ -11,10 +11,12 @@ function ReferenceCard({
   reference,
   index,
   onRemove,
+  onImageReady,
   disabled,
 }: {
   reference: Reference;
   index: number;
+  onImageReady?: (ref: Reference, ready: boolean) => void;
   onRemove?: (index: number) => void;
   disabled?: boolean;
 }) {
@@ -43,16 +45,22 @@ function ReferenceCard({
           <img
             src={reference.url}
             alt={`Image reference: ${label}`}
-            loading="lazy"
+            loading={onImageReady ? "eager" : "lazy"}
+            onLoad={() => onImageReady?.(reference, true)}
             referrerPolicy="no-referrer"
-            onError={() => setFailed(true)}
+            onError={() => {
+              setFailed(true);
+              onImageReady?.(reference, false);
+            }}
           />
         )}
       </div>
       <div className="reference-details">
         <strong title={label}>{label}</strong>
         <small>
-          {referenceSource(reference)} · {reference.mime}
+          {referenceSource(reference)} · {onRemove
+            ? reference.mime.split("/")[1].toUpperCase()
+            : reference.mime}
         </small>
         {issue && (
           <span className="reference-warning" role="status">
@@ -78,9 +86,11 @@ function ReferenceCard({
 export function ReferenceAttachments({
   references,
   onRemove,
+  onImageReady,
   disabled,
 }: {
   references: Reference[];
+  onImageReady?: (ref: Reference, ready: boolean) => void;
   onRemove?: (index: number) => void;
   disabled?: boolean;
 }) {
@@ -96,6 +106,7 @@ export function ReferenceAttachments({
           reference={reference}
           index={index}
           onRemove={onRemove}
+          onImageReady={onImageReady}
           disabled={disabled}
         />
       ))}

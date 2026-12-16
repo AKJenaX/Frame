@@ -150,3 +150,27 @@ export function orderedOutput(snapshot: Snapshot): AgentOutputItem[] {
   }
   return result;
 }
+
+export function agentStatus(snapshot: Snapshot, items: AgentOutputItem[]) {
+  const state =
+    snapshot.fal.phase === "waiting_for_input"
+      ? "Your input is needed"
+      : snapshot.status.replaceAll("_", " ");
+  const failed = items.filter(
+    (item) => item.type === "fal.operation" && item.status === "failed",
+  ).length;
+  if (!failed) return { label: state, failed };
+  const hasImage = items.some(
+    (item) =>
+      item.type === "fal.artifact" &&
+      item.files?.some(
+        (file) =>
+          file.role !== "thumbnail" && file.mime_type.startsWith("image/"),
+      ),
+  );
+  const outcome = hasImage ? "Image link returned · " : "";
+  return {
+    label: `${state} · ${outcome}${failed} operation${failed === 1 ? "" : "s"} failed`,
+    failed,
+  };
+}

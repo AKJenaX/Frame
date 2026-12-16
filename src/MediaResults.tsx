@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowDownToLine, Film, Image } from "lucide-react";
+import { ExternalLink, Film, Image } from "lucide-react";
 import type { AgentArtifact } from "@fal-ai/client";
 import type { Snapshot } from "./types";
 import { supportedReferenceMime } from "./references";
@@ -26,13 +26,15 @@ export function ReuseReferenceButton({
       disabled={!!disabledReason}
       title={
         disabledReason ||
-        "Add this generated media to the composer. Nothing is sent until you submit."
+        "Add this result to your draft. Review the instruction before sending."
       }
       onClick={() => {
         if (!disabledReason) onUseReference(file, name);
       }}
     >
-      Use as reference
+      {file.mime_type.startsWith("image/")
+        ? "Refine this image"
+        : "Use as reference"}
     </button>
   );
 }
@@ -52,18 +54,30 @@ function MediaFile({
 }) {
   const [failed, setFailed] = useState(false),
     [attempt, setAttempt] = useState(0);
+  const [loaded, setLoaded] = useState(false);
   const issue = mediaIssue(file);
   return (
     <div className="result">
       {!issue &&
+        !failed &&
         (file.mime_type.startsWith("image/") ? (
-          <img
-            key={attempt}
-            src={file.url}
-            alt="Generated creative result"
-            loading="lazy"
-            onError={() => setFailed(true)}
-          />
+          <a
+            className="image-preview"
+            href={file.url}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="View full-size image in a new tab"
+          >
+            <img
+              key={attempt}
+              src={file.url}
+              alt="Generated creative result"
+              data-loaded={loaded}
+              onLoad={() => setLoaded(true)}
+              loading="lazy"
+              onError={() => setFailed(true)}
+            />
+          </a>
         ) : file.mime_type.startsWith("video/") ? (
           <video
             key={attempt}
@@ -79,10 +93,11 @@ function MediaFile({
         <section className="error" role="alert">
           {issue ||
             "This media file could not load. The link may have expired, or the format or network may be unavailable."}
-          {!issue && (
+          {!issue && !failed && (
             <button
               className="secondary"
               onClick={() => {
+                setLoaded(false);
                 setFailed(false);
                 setAttempt((a) => a + 1);
               }}
@@ -112,7 +127,7 @@ function MediaFile({
             rel="noreferrer"
             aria-label="Open generated media"
           >
-            <ArrowDownToLine size={16} />
+            Open <ExternalLink size={15} />
           </a>
         )}
       </div>
@@ -158,7 +173,7 @@ export function ArtifactCards({
         return files.length ? (
           files.map((f, i) => (
             <MediaFile
-              key={`${a.id}:${i}:${f.url}:${f.url_expires_at}`}
+              key={`${a.id}:${i}:${f.url}`}
               file={f}
               prompt={prompt}
               name={`Generated ${f.mime_type.startsWith("video/") ? "video" : "image"} ${a.id} (${i + 1})`}

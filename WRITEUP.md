@@ -1,6 +1,6 @@
 # Frame — Product Engineering write-up
 
-**Version 1:** A conversational image/video studio built on the fal Agent SDK: ordered responses, visible operations, questions/approvals, references, result cards, local history and conservative recovery. An explicitly selected Model API fallback offers independent image/video prompts. V1 is implemented and synthetically tested; live generation remains unverified.
+**Version 1:** A conversational image/video studio built on the fal Agent SDK: ordered responses, visible operations, questions/approvals, references, result cards, local history and conservative recovery. An explicitly selected Model API fallback offers independent image generation and editing. V1 is implemented and synthetically tested; live generation remains unverified.
 
 **Version 2, prioritised:** (1) Durable recovery/history — resume after browser/process loss. (2) Budgets and rate limits — control spend. (3) Individual accounts — private cross-device access. (4) Searchable durable media — retain valuable results. (5) Creative recipes — repeat good directions quickly.
 
@@ -24,7 +24,7 @@ Error transparency was another challenge. HTTP 403 can reflect permissions or an
 
 ## Trade-offs and learning
 
-Browser history and process-local Model receipts keep infrastructure small, but do not provide durable, multi-device recovery. Signature checks improve upload validation without pretending to decode or scan all media. CSS depth and reduced motion preserve the existing studio design without a 3D runtime. The fallback's selected models accept text only; unsupported references and Agent memory are not simulated.
+Browser history and process-local Model receipts keep infrastructure small, but do not provide durable, multi-device recovery. Signature checks improve upload validation without pretending to decode or scan all media. CSS depth and reduced motion preserve the existing studio design without a 3D runtime. Text-to-image prompts run independently. Image editing uses explicit image references.
 
 I learned that transport success, queue completion, media availability and account eligibility are separate acceptance gates. Passing synthetic tests cannot prove any live provider behavior.
 

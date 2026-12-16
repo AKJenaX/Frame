@@ -1,4 +1,5 @@
 import type { AnswerCommand, Conversation, Snapshot, Turn } from "./types";
+import { isModelKind } from "../server/model-contract";
 import { preserveDisplay } from "./output";
 
 export const STORE = "frame.conversations.v1";
@@ -12,10 +13,12 @@ export const active = (s?: Snapshot) =>
 export const unresolved = (t?: Turn) =>
   !!t &&
   (t.mode === "model"
-    ? !t.modelTask ||
-      t.modelTask.status !== "COMPLETED" ||
-      !!t.modelTask.error ||
-      !!t.error
+    ? retiredModelTurn(t)
+      ? false
+      : !t.modelTask ||
+        t.modelTask.status !== "COMPLETED" ||
+        !!t.modelTask.error ||
+        !!t.error
     : !t.snapshot || !terminal(t.snapshot) || !!t.savedAnswer || !!t.error);
 
 // Freeze the wire body before dispatch. Legacy records reconstruct the original
@@ -68,10 +71,17 @@ export function answerSummary(t: Turn) {
     ? `Saved decision: ${answer.decision}.`
     : `Saved answers: ${answer.answers.map((a) => `${a.question_id}: ${[...a.selected_option_ids, ...(a.text ? [a.text] : [])].join(", ")}`).join("; ")}`;
 }
+export function retiredModelTurn(t: Turn) {
+  return (
+    t.mode === "model" &&
+    (t.modelKind === "video" || t.modelTask?.kind === "video")
+  );
+}
 export function recoveryAction(
   t: Turn,
 ): "retry" | "answer" | "refresh" | "resume" | undefined {
   if (t.mode === "model") {
+    if (retiredModelTurn(t)) return;
     if (!t.modelTask) return "retry"; // Model handler looks up receipt; never replays a started POST.
     if (t.error || t.modelTask.error) return "refresh";
     if (t.modelTask.status !== "COMPLETED") return "resume";
@@ -161,7 +171,8 @@ export function restoreHistory(
                   Array.isArray(t.snapshot.artifacts))) &&
               (!t.modelTask ||
                 (typeof t.modelTask.id === "string" &&
-                  ["image", "video"].includes(t.modelTask.kind) &&
+                  (isModelKind(t.modelTask.kind) ||
+                    t.modelTask.kind === "video") &&
                   ["IN_QUEUE", "IN_PROGRESS", "COMPLETED"].includes(
                     t.modelTask.status,
                   ) &&

@@ -12,7 +12,7 @@ Use the explicitly labelled sample conversation on a credential-free local build
 
 ## 1:30–2:10 — References and modes
 
-Show the Agent reference controls, then explicitly select Model APIs. Show image/video selection and disabled unsupported references. Explain that Model prompts are independent and do not use Agent conversation memory. Switching modes does not submit or automatically fall back.
+Show the Agent reference controls, then explicitly select Model APIs. Show the text-to-image and image-editing groups. Select an editing model to show its image reference controls. Explain that Model prompts are independent and do not use Agent conversation memory. Switching modes does not submit or automatically fall back.
 
 ## 2:10–3:10 — Reliability and security
 

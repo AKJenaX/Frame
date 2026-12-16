@@ -31,7 +31,7 @@ Captured from the running Frame application. The media card, clarification and r
 - Primary fal Agent SDK integration: natural-language image/video creation and editing, ordered streamed replies, operations, questions and approvals.
 - Images as cards, playable video elements, reference upload/URL previews and generated-media reuse.
 - Browser-local conversations, exact saved Agent commands/answers, explicit recovery and remote cancellation controls.
-- Explicitly selected Model API fallback: FLUX Schnell images and MiniMax Video-01 video, independent text prompts only.
+- Explicitly selected Model API fallback: four text-to-image models and two image-editing models on the GoStudio allowlist.
 - Visible empty/loading/error/media-expiry states; safe diagnostic status and stage; responsive dark studio and keyboard controls.
 - Clearly labelled illustrative sample; no fabricated generation in production.
 
@@ -87,9 +87,18 @@ Tests use synthetic SDK/queue methods and localhost fixtures, not fal. Build che
 | Mode                               | Behavior                                                                                             | Boundaries                                                                                                                                                                       |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | fal Agent SDK (default)            | Express calls client.agent.responses.create, stream, answer, retrieve and cancel; hydrates artifacts | Provider context via previous_response_id; up to four supported references; questions/approvals; live account eligibility required                                               |
-| fal Model APIs (explicit fallback) | Express calls queue.submit, polls queue.status, then queue.result; supports queue.cancel             | Image: fal-ai/flux/schnell, one 16:9 JPEG; video: fal-ai/minimax/video-01, provider defaults; independent text prompts up to 2000 characters, no references/editing/Agent memory |
+| fal Model APIs (explicit fallback) | Express calls queue.submit, polls queue.status, then queue.result; supports queue.cancel             | Still images only. Prompts up to 2,000 characters. Image editing requires 1–4 image references. Requests run independently. |
 
-Selecting a mode does not submit. An Agent error never switches to Model mode. Every turn retains its origin; a Model request ID is never passed as an Agent response ID. Upload/URL controls are disabled in Model mode and references are rejected server-side. Existing references remain removable. Generated media may be prepared as an Agent reference only after explicitly choosing Agent mode; this does not bypass its account requirement.
+Selecting a mode does not submit. An Agent error never switches to Model mode. Every turn retains its origin; a Model request ID is never passed as an Agent response ID. Text-to-image takes only a prompt. Image editing accepts 1–4 JPEG, PNG or WebP references via the existing upload, HTTPS URL and result reuse controls. Remove attached references before sending a text-to-image prompt. Model requests do not use Agent conversation memory.
+
+| Text-to-image | Image editing |
+| --- | --- |
+| `fal-ai/flux/schnell` | `google/nano-banana-2.1/edit` |
+| `fal-ai/flux/dev` | `openai/gpt-image-2/edit` |
+| `google/nano-banana-2.1` | |
+| `openai/gpt-image-2` | |
+
+Saved Model API video results remain viewable in history. Live video generation is available through Agent mode subject to Agent account access.
 
     React composer -> persist exact body/key -> same-origin Express access gate
       -> Agent routes -> client.agent -> NDJSON snapshots -> ordered thread/cards

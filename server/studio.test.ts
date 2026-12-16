@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -7,6 +8,7 @@ import {
   type ReactElement,
 } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { editReady } from "../src/references.js";
 import { StudioHero } from "../src/StudioHero.js";
 import { PromptComposer } from "../src/PromptComposer.js";
 import { ConnectionDialog } from "../src/ConnectionDialog.js";
@@ -62,7 +64,7 @@ test("Model API composer labels its selected model, disables references and neve
   });
   const html = renderToStaticMarkup(component);
   assert.match(html, /FLUX Schnell/);
-  assert.match(html, /no Agent memory/);
+  assert.match(html, /Text-to-image/);
   assert.doesNotMatch(html, /Agent chooses the model/);
   assert.equal(
     find(
@@ -88,11 +90,27 @@ test("Model API composer labels its selected model, disables references and neve
   );
 });
 
+test("image editing enables image attachment controls and excludes video inputs", () => {
+  const html = renderToStaticMarkup(
+    PromptComposer({
+      ...props(),
+      modelLabel: "openai/gpt-image-2/edit",
+      modelEditing: true,
+      urlOpen: true,
+    }),
+  );
+  assert.match(html, /Image editing · attach 1–4 image references/);
+  assert.match(html, /aria-label="Upload image reference"/);
+  assert.match(html, /accept="image\/jpeg,image\/png,image\/webp"/);
+  assert.doesNotMatch(html, /video\/mp4|video\/webm/);
+});
+
 test("decorative studio sculpture has a static server-rendered shape without canvas, WebGL or asset loading", () => {
   const html = renderToStaticMarkup(createElement(StudioHero));
   assert.match(html, /aria-hidden="true"/);
   assert.match(html, /frame-back/);
   assert.match(html, /frame-front/);
+  assert.match(html, /frame-core/);
   assert.match(html, /data-visible="false"/);
   assert.doesNotMatch(html, /<canvas|<img|<video|<script/);
 });
@@ -206,10 +224,15 @@ test("media cards retain original brief context without starting a request or du
     }),
   );
   assert.match(html, /Original creative brief/);
+  assert.match(
+    html,
+    /class="image-preview"[^>]+target="_blank"[^>]+rel="noreferrer"/,
+  );
+  assert.match(html, /data-loaded="false"/);
   assert.match(html, /Cinematic city &lt;script&gt;/);
   assert.doesNotMatch(html, /<script>/);
   assert.equal(html.split("<img").length - 1, 1);
-  assert.match(html, /Use as reference/);
+  assert.match(html, /Refine this image/);
 });
 
 test("connection dialog retains accurate authorization and shared-workspace semantics", () => {
@@ -228,4 +251,146 @@ test("connection dialog retains accurate authorization and shared-workspace sema
   assert.match(html, /Agent authorization unverified/);
   assert.match(html, /does not create an individual account/);
   assert.match(html, /type="password"/);
+});
+
+test("refinement keeps the draft and references and needs an explicit edit model in Model mode", () => {
+  const draft = {
+    ...props(),
+    refining: true,
+    references: [
+      {
+        url: "https://example.com/a.png",
+        mime: "image/png" as const,
+        name: "Original",
+      },
+      {
+        url: "https://example.com/b.png",
+        mime: "image/png" as const,
+        source: "generated" as const,
+        name: "Result",
+      },
+    ],
+    onSubmit: () => assert.fail("Preparing a draft must never submit"),
+  };
+  const html = renderToStaticMarkup(PromptComposer(draft));
+  assert.match(html, /REFINE THIS IMAGE/);
+  assert.match(html, /what to change and what to keep/);
+  assert.match(html, /Original/);
+  assert.match(html, /Result/);
+  assert.match(html, /A cinematic city/);
+  const node = PromptComposer({ ...draft, modelLabel: "FLUX Schnell" });
+  assert.match(renderToStaticMarkup(node), /Choose an Image editing model/);
+  assert.equal(
+    find(node, (e) => e.props["aria-label"] === "Send creative request")?.props
+      .disabled,
+    true,
+  );
+  const keydown = find(node, (e) => e.type === "textarea")!.props.onKeyDown as (
+    e: unknown,
+  ) => void;
+  keydown({ key: "Enter", nativeEvent: {}, preventDefault() {} });
+  const editing = PromptComposer({
+    ...draft,
+    modelLabel: "Editor",
+    modelEditing: true,
+  });
+  assert.equal(
+    find(editing, (e) => e.props["aria-label"] === "Send creative request")
+      ?.props.disabled,
+    false,
+  );
+});
+
+test("composer distinguishes file transfer, link attachment and upload failures", () => {
+  const render = (changes: Partial<ReturnType<typeof props>>) =>
+    renderToStaticMarkup(PromptComposer({ ...props(), ...changes }));
+  assert.match(render({}), /Selecting a file uploads it to fal storage/);
+  assert.match(
+    render({ urlOpen: true }),
+    /HTTPS links attach without uploading/,
+  );
+  assert.match(
+    render({ uploading: true }),
+    /role="status">Uploading file to fal storage/,
+  );
+  assert.match(
+    render({ error: "Upload failed. Try again." }),
+    /role="alert">Upload failed/,
+  );
+});
+
+test("studio styles disable motion on request and keep mobile editing in page flow", () => {
+  const css = readFileSync(
+    new URL("../src/styles.css", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    css,
+    /@media \(prefers-reduced-motion: reduce\)[^{]*\{[^}]*animation: none !important;[^}]*transition: none !important;/,
+  );
+  assert.match(
+    css,
+    /@media \(max-width: 760px\)\s*\{\s*\.aperture-float\s*\{\s*animation: none/,
+  );
+  assert.match(
+    css,
+    /\.bottom-composer\s*\{[^}]*position: static;[^}]*overflow: visible/,
+  );
+});
+
+test("refinement requires a picture through edits, replacement and explicit exit", () => {
+  let refining = true;
+  const draft = () =>
+    PromptComposer({
+      ...props(),
+      refining,
+      onExitRefinement: () => {
+        refining = false;
+      },
+      onSubmit: () => assert.fail("draft changes must not send"),
+    });
+  const sendDisabled = (node: ReactNode) =>
+    find(node, (e) => e.props["aria-label"] === "Send creative request")?.props
+      .disabled;
+  for (const prompt of [
+    "Edit the attached image.",
+    "Edit the attached image gently.",
+    "Completely different wording",
+  ]) {
+    assert.equal(
+      sendDisabled(PromptComposer({ ...props(), refining, prompt })),
+      true,
+    );
+  }
+  const exit = find(draft(), (e) => e.props.className === "exit-edit")!;
+  assert.equal(exit.props.type, "button");
+  (exit.props.onClick as () => void)();
+  assert.equal(sendDisabled(draft()), false);
+});
+
+test("only available, loaded images satisfy the edit requirement", () => {
+  const image = {
+    url: "https://example.com/image.png",
+    mime: "image/png" as const,
+  };
+  assert.equal(editReady([], []), false);
+  assert.equal(editReady([image], []), false);
+  assert.equal(editReady([image], [image]), true);
+  for (const ref of [
+    { ...image, url: "http://example.com/a.png" },
+    { ...image, url_expires_at: "2000-01-01T00:00:00Z" },
+    { ...image, mime: "video/mp4" as const },
+  ])
+    assert.equal(editReady([ref], [ref]), false);
+});
+
+test("aperture pauses outside the viewport and preview animation waits for loading", () => {
+  const css = readFileSync(
+    new URL("../src/styles.css", import.meta.url),
+    "utf8",
+  );
+  assert.match(css, /\.aperture-float\s*\{[^}]*animation-play-state: paused/);
+  assert.match(css, /data-visible="true"[^}]*animation-play-state: running/);
+  assert.match(css, /img\[data-loaded="false"\][^}]*aspect-ratio/);
+  assert.match(css, /img\[data-loaded="true"\][^}]*animation: media-reveal/);
 });

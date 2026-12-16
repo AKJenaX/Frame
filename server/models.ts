@@ -2,18 +2,27 @@ import { Router } from "express";
 import { createFalClient } from "@fal-ai/client";
 import type { AgentArtifact, QueueClient } from "@fal-ai/client";
 import { z } from "zod";
-import { MODEL_IDS } from "./model-contract.js";
+import { MODEL_IDS, isModelKind, isEditingModel } from "./model-contract.js";
 import type { ModelKind, ModelTask } from "./model-contract.js";
+import { reference } from "./validation.js";
 import { upstreamFailure, type FailureContext } from "./errors.js";
+
+const modelKindSchema = z.custom<ModelKind>(isModelKind);
+const imageReference = reference.refine(({ mime }) =>
+  mime.startsWith("image/"),
+);
 
 export const modelCommand = z
   .object({
     key: z.uuid(),
     prompt: z.string().trim().min(1).max(2000),
-    kind: z.enum(["image", "video"]),
-    references: z.array(z.never()).max(0).default([]),
+    kind: modelKindSchema,
+    references: z.array(imageReference).max(4).default([]),
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ kind, references }) => isEditingModel(kind) === references.length > 0,
+  );
 
 export class ModelError extends Error {
   constructor(
@@ -92,20 +101,14 @@ export function normalizeModelResult(
     url: z.url().refine((u) => u.startsWith("https://")),
     content_type: z.string().optional(),
   });
-  const parsed =
-    kind === "image"
-      ? z.object({ images: z.array(file).min(1).max(4) }).parse(data).images
-      : [z.object({ video: file }).parse(data).video];
+  const parsed = z
+    .object({ images: z.array(file).min(1).max(4) })
+    .parse(data).images;
   return parsed.map((f, index) => {
     const mime =
-      f.content_type || (kind === "image" ? "image/jpeg" : "video/mp4");
-    if (
-      !(
-        kind === "image"
-          ? ["image/jpeg", "image/png", "image/webp"]
-          : ["video/mp4", "video/webm"]
-      ).includes(mime)
-    )
+      f.content_type ||
+      (kind === "image" || kind === "flux-dev" ? "image/jpeg" : "image/png");
+    if (!["image/jpeg", "image/png", "image/webp"].includes(mime))
       throw new ModelError(
         502,
         "The model returned an unsupported media type.",
@@ -114,7 +117,7 @@ export function normalizeModelResult(
       id: `model:${id}:${index}`,
       type: "fal.artifact",
       kind: "media",
-      media_type: kind,
+      media_type: "image",
       revision: 1,
       metadata: { source: "fal Model API", model: MODEL_IDS[kind] },
       files: [{ role: "output", url: f.url, mime_type: mime }],
@@ -143,7 +146,7 @@ export function createModelRouter(
     { body: string; task: Promise<ModelTask> }
   >();
   const params = z.object({
-    kind: z.enum(["image", "video"]),
+    kind: modelKindSchema,
     id: z.string().regex(/^[a-zA-Z0-9_-]{1,200}$/),
   });
   const cancellations = new Set<string>();
@@ -163,7 +166,7 @@ export function createModelRouter(
             ? {
                 status: 400,
                 error:
-                  "Invalid Model API input or request identity. Use a prompt of 1–2000 characters and no references.",
+                  "Invalid Model API input or request identity. Choose an allowed model and a prompt of 1–2000 characters. Image editing needs 1–4 HTTPS image references. Text-to-image takes no references.",
               }
             : modelFailure(
                 e,
@@ -202,16 +205,20 @@ export function createModelRouter(
         const task = bounded(
           (signal) =>
             queue.submit(MODEL_IDS[command.kind], {
-              input:
-                command.kind === "image"
+              input: {
+                prompt: command.prompt,
+                num_images: 1,
+                ...(command.kind === "image" || command.kind === "flux-dev"
                   ? {
-                      prompt: command.prompt,
                       image_size: "landscape_16_9",
-                      num_images: 1,
                       output_format: "jpeg",
                       enable_safety_checker: true,
                     }
-                  : { prompt: command.prompt, prompt_optimizer: true },
+                  : { output_format: "png" }),
+                ...(isEditingModel(command.kind)
+                  ? { image_urls: command.references.map(({ url }) => url) }
+                  : {}),
+              },
               abortSignal: signal,
             }),
           timeoutMs,

@@ -21,6 +21,17 @@ function ReferenceCard({
   disabled?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const pending =
+    reference.transfer === "checking" || reference.transfer === "uploading";
+  const ready = () => {
+    setLoaded(true);
+    onImageReady?.(reference, true);
+  };
+  const unavailable = () => {
+    setFailed(true);
+    onImageReady?.(reference, false);
+  };
   const label = referenceLabel(reference);
   const issue = referencePreviewIssue(reference, failed);
   const video = reference.mime.startsWith("video/");
@@ -39,30 +50,40 @@ function ReferenceCard({
             muted
             playsInline
             preload="metadata"
-            onError={() => setFailed(true)}
+            onLoadedMetadata={ready}
+            onError={unavailable}
           />
         ) : (
           <img
             src={reference.url}
             alt={`Image reference: ${label}`}
             loading={onImageReady ? "eager" : "lazy"}
-            onLoad={() => onImageReady?.(reference, true)}
+            onLoad={ready}
             referrerPolicy="no-referrer"
-            onError={() => {
-              setFailed(true);
-              onImageReady?.(reference, false);
-            }}
+            onError={unavailable}
           />
         )}
       </div>
       <div className="reference-details">
         <strong title={label}>{label}</strong>
         <small>
-          {referenceSource(reference)} · {onRemove
+          {referenceSource(reference)} ·{" "}
+          {onRemove
             ? reference.mime.split("/")[1].toUpperCase()
             : reference.mime}
         </small>
-        {issue && (
+        {pending ? (
+          <small role="status">
+            {reference.transfer === "checking"
+              ? "Checking file…"
+              : "Uploading to fal storage…"}
+          </small>
+        ) : !issue ? (
+          <small>
+            {loaded ? "Preview ready" : "Checking preview…"}
+            {!reference.url_expires_at && " · Expiry unknown"}
+          </small>
+        ) : (
           <span className="reference-warning" role="status">
             Preview unavailable. {issue}
           </span>
@@ -102,7 +123,7 @@ export function ReferenceAttachments({
     >
       {references.map((reference, index) => (
         <ReferenceCard
-          key={`${reference.url}:${reference.mime}:${reference.name}:${index}`}
+          key={reference.localId ?? `legacy-${index}`}
           reference={reference}
           index={index}
           onRemove={onRemove}

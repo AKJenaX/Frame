@@ -1,3 +1,4 @@
+import type { MetricTurn } from "./execution-metrics";
 import { Fragment } from "react";
 import { Check, Sparkles } from "lucide-react";
 import type { AgentAnswer, AgentInputRequest } from "@fal-ai/client";
@@ -18,6 +19,7 @@ function fallback(value: unknown, description: string) {
 }
 
 export function AgentOutput({
+  metricTurn,
   snapshot,
   prompt,
   onAnswer,
@@ -28,6 +30,7 @@ export function AgentOutput({
   onUseReference,
   reuseDisabledReason,
 }: {
+  metricTurn?: MetricTurn;
   snapshot: Snapshot;
   prompt?: string;
   onAnswer: (request: AgentInputRequest, answer: AgentAnswer) => void;
@@ -40,7 +43,15 @@ export function AgentOutput({
 }) {
   const output = orderedOutput(snapshot);
   const status = agentStatus(snapshot, output);
-  const operations = output.filter((item) => item.type === "fal.operation");
+  const reported = new Set(snapshot.output.map((item) => item.id));
+  const linked = new Map<string, string[]>();
+  for (const op of output) {
+    if (op.type !== "fal.operation") continue;
+    for (const id of new Set(op.artifact_ids)) {
+      if (!linked.has(id)) linked.set(id, []);
+      linked.get(id)!.push(op.id);
+    }
+  }
   return (
     <>
       <div
@@ -81,8 +92,7 @@ export function AgentOutput({
               <div>
                 {item.name}
                 <small>
-                  {!snapshot.output.some((current) => current.id === item.id) &&
-                    "Last reported: "}
+                  {!reported.has(item.id) && "Last reported: "}
                   {item.status.replaceAll("_", " ")}
                   {item.progress
                     ? ` · ${item.progress.message || `${item.progress.completed}${item.progress.total === undefined ? "" : `/${item.progress.total}`} completed`}`
@@ -98,11 +108,12 @@ export function AgentOutput({
                 Artifact {item.id}
                 {item.produced_by
                   ? " · Produced by " + item.produced_by
-                  : operations
-                      .filter((op) => op.artifact_ids?.includes(item.id))
-                      .map((op) => " · Linked operation " + op.id)}
+                  : linked
+                      .get(item.id)
+                      ?.map((id) => " · Linked operation " + id)}
               </small>
               <ArtifactCards
+                metricTurn={metricTurn}
                 artifacts={[item]}
                 prompt={prompt}
                 onUseReference={onUseReference}

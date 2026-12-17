@@ -1,3 +1,7 @@
+import { inFlight } from "./in-flight.js";
+import { artifactMetrics } from "./metrics.js";
+import { blocked, permitted } from "./execution.js";
+import { progressLog } from "./projection.js";
 import { Router } from "express";
 import { createFalClient } from "@fal-ai/client";
 import type { AgentArtifact, QueueClient } from "@fal-ai/client";
@@ -137,8 +141,12 @@ export function modelFailure(
 export function createModelRouter(
   queueFactory: () => QueueClient = modelQueue,
   timeoutMs = 30000,
+  allowed = () => permitted("model"),
 ) {
   const router = Router();
+  const results = inFlight<AgentArtifact[]>(() =>
+    artifactMetrics.join("model"),
+  );
   // Process-local receipts: browser recovery only looks these up, never POSTs again.
   // No eviction: at capacity refuse new submissions rather than forget paid work.
   const receipts = new Map<
@@ -196,6 +204,10 @@ export function createModelRouter(
           "This saved submission key belongs to a different request.",
         );
       if (!receipt) {
+        if (!allowed()) {
+          res.status(403).json(blocked("model"));
+          return;
+        }
         if (receipts.size >= 1000)
           throw new ModelError(
             503,
@@ -251,7 +263,11 @@ export function createModelRouter(
       res.json(await receipt.task);
     }),
   );
-  async function read(kind: ModelKind, id: string): Promise<ModelTask> {
+  async function read(
+    scope: object,
+    kind: ModelKind,
+    id: string,
+  ): Promise<ModelTask> {
     const queue = queueFactory();
     const status = await bounded(
       (signal) =>
@@ -266,23 +282,31 @@ export function createModelRouter(
     let error: ModelTask["error"];
     if (status.status === "COMPLETED") {
       try {
-        const result = await bounded(
-          (signal) =>
-            queue.result(MODEL_IDS[kind], {
-              requestId: id,
-              abortSignal: signal,
-            }),
-          timeoutMs,
+        artifacts = await results.read(
+          scope,
+          JSON.stringify([kind, id]),
+          async () => {
+            const result = await artifactMetrics.measure("model", () =>
+              bounded(
+                (signal) =>
+                  queue.result(MODEL_IDS[kind], {
+                    requestId: id,
+                    abortSignal: signal,
+                  }),
+                timeoutMs,
+              ),
+            );
+            try {
+              return normalizeModelResult(kind, id, result.data);
+            } catch (e) {
+              if (e instanceof ModelError) throw e;
+              throw new ModelError(
+                502,
+                "The completed model result has missing or invalid media. Refresh this existing task; no replacement generation was started.",
+              );
+            }
+          },
         );
-        try {
-          artifacts = normalizeModelResult(kind, id, result.data);
-        } catch (e) {
-          if (e instanceof ModelError) throw e;
-          throw new ModelError(
-            502,
-            "The completed model result has missing or invalid media. Refresh this existing task; no replacement generation was started.",
-          );
-        }
       } catch (e) {
         const failure = modelFailure(e, "result");
         error = {
@@ -304,7 +328,7 @@ export function createModelRouter(
         status.status === "IN_QUEUE" ? status.queue_position : undefined,
       logs:
         "logs" in status
-          ? status.logs.slice(-30).map((log) => log.message)
+          ? status.logs.slice(-30).map((log) => progressLog(log.message))
           : [],
       artifacts,
       cancelRequested: cancellations.has(`${kind}:${id}`),
@@ -315,7 +339,7 @@ export function createModelRouter(
     "/tasks/:kind/:id",
     handle(async (req, res) => {
       const { kind, id } = params.parse(req.params);
-      res.json(await read(kind, id));
+      res.json(await read(res.locals.readScope ?? router, kind, id));
     }),
   );
   router.post(

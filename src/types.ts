@@ -7,6 +7,7 @@ import type {
 } from "@fal-ai/client";
 export type Snapshot = {
   id: string;
+  usage?: AgentResponse["usage"];
   status: AgentResponse["status"];
   fal: AgentResponse["fal"];
   text: string;
@@ -21,6 +22,8 @@ export type Snapshot = {
   displayText?: string;
 };
 export type Reference = {
+  localId?: string;
+  transfer?: "checking" | "uploading" | "unavailable";
   url: string;
   mime: "image/jpeg" | "image/png" | "image/webp" | "video/mp4" | "video/webm";
   // Optional browser display metadata; older saved references need no migration.
@@ -38,6 +41,8 @@ export type Turn = {
   references: Reference[];
   key: string;
   previousId?: string;
+  acceptedId?: string;
+  blocked?: boolean;
   snapshot?: Snapshot;
   error?: string;
   diagnostic?: import("../server/errors").Diagnostic;

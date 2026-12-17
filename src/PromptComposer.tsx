@@ -30,6 +30,7 @@ type Props = {
   mime: Reference["mime"];
   onMime: (value: Reference["mime"]) => void;
   onAttachUrl: () => void;
+  modeUnknown?: boolean;
   modelLabel?: string;
   modelEditing?: boolean;
 };
@@ -45,6 +46,8 @@ export function PromptComposer(props: Props) {
     refining && !references.some((ref) => ref.mime.startsWith("image/"));
   const canSend =
     props.canSend &&
+    !uploading &&
+    !references.some((ref) => ref.transfer) &&
     !needsEditor &&
     !needsImage &&
     (!props.modelEditing ||
@@ -106,7 +109,7 @@ export function PromptComposer(props: Props) {
         />
         <ReferenceAttachments
           references={references}
-          disabled={busy || uploading}
+          disabled={busy}
           onRemove={props.onRemove}
           onImageReady={props.onImageReady}
         />
@@ -120,10 +123,8 @@ export function PromptComposer(props: Props) {
             <button
               type="button"
               className="attachment-button"
-              disabled={
-                textToImage || busy || uploading || references.length >= 4
-              }
-              title="Selecting a file uploads it to fal storage"
+              disabled={textToImage || busy || references.length >= 4}
+              title="Select a file to upload or reuse a recent upload"
               aria-label={
                 props.modelEditing
                   ? "Upload image reference"
@@ -139,9 +140,7 @@ export function PromptComposer(props: Props) {
               className="icon-button"
               aria-label="Attach media URL"
               aria-expanded={props.urlOpen}
-              disabled={
-                textToImage || busy || uploading || references.length >= 4
-              }
+              disabled={textToImage || busy || references.length >= 4}
               onClick={props.onToggleUrl}
             >
               <Link size={17} />
@@ -149,7 +148,9 @@ export function PromptComposer(props: Props) {
             <span className="tool-divider" />
             <span className="auto-label">
               <Sparkles size={13} />{" "}
-              {props.modelLabel || "Agent chooses the model"}
+              {props.modeUnknown
+                ? "Choose execution mode"
+                : props.modelLabel || "Agent chooses the model"}
             </span>
           </div>
           {busy ? (
@@ -176,7 +177,7 @@ export function PromptComposer(props: Props) {
         </div>
         <input
           className="sr-only"
-          disabled={textToImage || busy || uploading || references.length >= 4}
+          disabled={textToImage || busy || references.length >= 4}
           tabIndex={-1}
           ref={props.fileInput}
           type="file"
@@ -237,7 +238,9 @@ export function PromptComposer(props: Props) {
       </div>
       <div className="composer-hint">
         <span>
-          {uploading ? (
+          {references.some((ref) => ref.transfer === "checking") ? (
+            <span role="status">Checking selected files for duplicates…</span>
+          ) : uploading ? (
             <span role="status">Uploading file to fal storage…</span>
           ) : textToImage ? (
             "Text-to-image · prompt only"
@@ -247,8 +250,8 @@ export function PromptComposer(props: Props) {
                 ? "Image editing · attach 1–4 image references"
                 : "Up to 4 references"}
               <br />
-              Selecting a file uploads it to fal storage. HTTPS links attach
-              without uploading.
+              Selecting a file uploads it to fal storage unless a recent upload
+              can be reused. HTTPS links attach without uploading.
             </>
           )}
         </span>

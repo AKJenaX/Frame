@@ -68,6 +68,7 @@ Use the copy command only for a fresh setup; do not overwrite an existing enviro
 | FAL_KEY          | Server-only fal credential for authorized live use; never VITE_FAL_KEY                         |
 | PORT             | Backend port; default 3001                                                                     |
 | HOST             | Backend bind; default 127.0.0.1; public/container binds require a workspace token              |
+| FRAME_EXECUTION | Optional server policy. `both` (default), `agent`, `model` or `none`. Unknown values block new execution. |
 | APP_ACCESS_TOKEN | Required for production/shared/remote/proxied access; shared workspace gate, not user accounts |
 | NODE_ENV         | Set production on shared deployments; enables the mandatory access gate                        |
 
@@ -119,11 +120,27 @@ Model calls have a 30-second connection deadline; observation stops after 15 min
 
 ## References, media and persistence
 
-Agent uploads support JPEG, PNG, WebP, MP4 and WebM, up to 10 MiB decoded and four references per request. Empty/malformed/noncanonical base64, size and practical signature checks return 400/413. Checks are not full decoding or malware scanning. External URL references must use HTTPS; the server does not fetch arbitrary reference URLs itself. Files are sent to fal only when the user explicitly uploads.
+Agent uploads support JPEG, PNG, WebP, MP4 and WebM, up to 10 MiB decoded and four references per request. Empty/malformed/noncanonical base64, size and practical signature checks return 400/413. Checks are not full decoding or malware scanning. External URL references must use HTTPS; the server does not fetch arbitrary reference URLs itself. Selecting a local file initiates checking and, when necessary, a storage upload before Send. HTTPS links attach without a file upload. Send remains explicit. The four-reference limit is Frame's application policy. The Agent input type supports image and file content but does not establish a provider maximum of four.
+
+### Reference reuse and recovery
+
+The composer gives each attachment a local ID. It compares file bytes locally using Web Crypto SHA-256, byte length and MIME type. Names and timestamps alone cannot establish equality. Duplicate selections share pending work. Removing an attachment prevents a late result from reattaching it. Removal does not delete a provider object or cancel a transfer that has already started.
+
+A page-local registry permits reuse of up to 32 successful uploads for five minutes from completion. This window is a conservative local policy, not a provider expiry. Entries are pruned on selection. Reuse requires an authenticated Frame-only check at `GET /api/upload/session` against an opaque workspace marker. Changing workspace access clears uploaded attachments and the registry. Reloading starts a new registry. No file digest, file object, binary data or registry is written into history. Existing submitted reference links and frozen commands remain in browser storage for display and recovery.
+
+The installed storage SDK returns a URL without an expiry timestamp. Frame checks known expiry on generated media, labels unknown expiry, and requires uploaded images or video metadata to load before sending. A successful preview cannot guarantee future access. If a preview fails, remove it and check the original source. Refresh generated results through their existing media controls. File verification requires Web Crypto in a secure browser context such as localhost or HTTPS.
+
+Select the file again after a confirmed local or pre-storage rejection. If a request may have reached storage but no usable receipt returned, Frame blocks repeated uploads of those bytes in this page's current workspace session. Check the original upload before starting over. The SDK exposes no documented upload idempotency key or receipt recovery here. This protection does not span reloads, tabs or workspace resets.
+
+`localReferenceMetrics.summary()` in `src/execution-metrics.ts` exposes only in-memory counters, separate from generation measurements. Upload attempts count starts of the local transfer routine, which can fail before a provider call. They do not measure billing.
 
 Media failures, missing files and expired links stay visible. Retry media load reuses the same URL; Refresh reads the existing response/result, not a new generation. Renewal is not guaranteed. History is local to the browser and origin (dev and production ports have separate histories). Clearing browser data loses it. Corrupt conversation structures are ignored; browser storage is not a database or backup. Blocked session storage no longer crashes startup; tokens can remain in page memory.
 
 ## Security and deployment limits
+
+The execution policy gates Agent creation and answers (which can resume work) and new Model API submissions. Existing task reads, media refreshes and cancellation remain available with normal workspace access. It does not restrict the Agent's internal model choices. No automatic fallback occurs. Uploads are separate and still transfer files on selection.
+
+Frame shows provider-reported response tokens and conversation-model tokens separately. These scopes may overlap. Estimated, reserved and settled USD amounts are distinct. Missing amounts are unavailable. No billing lookup is performed. Browser locks coordinate same-origin tabs. Server receipts are process-local and cannot guarantee exactly-once execution after a restart. Recover existing IDs before considering a replay.
 
 FAL_KEY is server-only. Access checks run before body parsing; shared access without APP_ACCESS_TOKEN is rejected. The shared token grants access to one fal workspace and does not create user accounts, ownership isolation, budgets or rate limits. Use HTTPS when sharing. CORS is not opened to arbitrary origins. Avoid placing tokens in URLs or browser build variables.
 
@@ -140,3 +157,30 @@ Dockerfile builds a long-running Node service; pass secrets at runtime, not in a
 - storage.ts: guarded session reads/writes.
 
 See [WRITEUP.md](WRITEUP.md), [VALIDATION.md](VALIDATION.md), [READINESS.md](READINESS.md), [DEMO.md](DEMO.md), [CHECKLIST.md](CHECKLIST.md) and [SUBMISSION.md](SUBMISSION.md). REDESIGN.md records the earlier visual phase. FAL_SUPPORT_ESCALATION.md records the current supplied Support outcome. A reviewer-accessible Git repository is required by the assignment; this ZIP is a source handoff, not a replacement repository link. No repository was published, email sent or commit/push performed.
+
+### Local execution measurements
+
+No telemetry endpoint or dashboard is enabled. The browser module `src/execution-metrics.ts` exposes `localMeasurements()` for local development inspection. Each row contains a mode and numeric measurements only. The last 100 tracked turns are held in page memory, keyed internally by the local turn ID. Reload clears them. Image attempts are tracked by weak element identity, with up to 256 distinct artifact slots per turn. Express keeps two aggregate rows in `server/metrics.ts`, accessible in a local debugger via `artifactMetrics.snapshot("agent")` or `artifactMetrics.snapshot("model")`. Restarting clears them. No metrics go into conversation storage, logs or provider calls.
+
+Durations use monotonic milliseconds within one process or page. Missing, reversed and non-finite timings are unavailable (`null`). Counts are observed events, not billing units. A restored turn can have an observed outcome without any locally measured submission.
+
+| Measurement | Boundaries and meaning |
+| --- | --- |
+| `submissions`, `accepted`, `submissionMs` | Count browser creation POST attempts, including explicit replay. Time the accepting attempt from dispatch to first observed Agent ID or parsed Model task ID. Count acceptance once per tracked turn. |
+| `firstSnapshotMs`, `firstContentMs`, `firstTextMs`, `firstOperationMs` | First local creation dispatch to first parsed Agent snapshot at reconciliation, first applied content (text, operation, question, artifact, fallback or error), first nonblank assistant text and first operation including progress, respectively. |
+| `snapshots`, `displayChanges`, `meanSnapshotIntervalMs` | Count snapshots reaching reconciliation across creation, observation and task actions, including duplicates. Count applied presentation-state differences separately, excluding cursor-only changes. This is not a count of browser paints. Average gaps between consecutive snapshots include pauses. |
+| `observationMs`, `terminalMs` | Sum finished stream sessions from connection attempt through reader cleanup, including interruptions. Terminal time spans first creation dispatch to first observed terminal state, including pauses and recovery. |
+| `polls`, `meanPollIntervalMs`, `processingObservedMs` | Count browser queue status polls and average start-to-start gaps within polling sessions. Measure first creation dispatch to first observed IN_PROGRESS. The SDK supplies no paired queue timestamps, so `queueMs` stays unavailable in production. |
+| `completed`, `failed`, `cancelled`, `incomplete` | First confirmed terminal state per turn. Model COMPLETED means queue completion even if result retrieval fails. Model failure and cancellation are not inferred from errors or cancellation requests. |
+| `rejected`, `unknown`, `retrieval`, `answer`, `cancel` | Count explicit submission rejections, uncertain submissions, observation or result errors, answer errors and cancellation errors separately. `cancellationRequests` counts cancellation calls. |
+| `recoveryAttempts`, `successfulRecoveries` | Recovery control invocations and accepted-ID rescue reads. Success counts once when valid task state is recovered without result errors, pending answer replay or media warnings. It does not imply successful generation. |
+| `imageStarts`, `imageLoads`, `imageFailures`, `loadedAssets` | Count result image element mounts, first load or error per element, and distinct successfully loaded result slots. `meanImageMs` includes both outcomes. `meanSuccessfulImageMs` includes loads only. Both run from mount to browser event and include lazy loading delays. |
+| Server artifact spans | Count SDK artifact retrievals or bounded Model result reads started, succeeded, failed and timed. Total and mean milliseconds span invocation through resolution or rejection, including SDK retries. Overlapping reads are measured individually. |
+
+### Read sharing and history checkpoints
+
+Concurrent reads share work only within the same authorized workspace, route and retrieval identity. Agent response reads are invalidated around answers and cancellation. Agent artifact reads and completed Model result reads are separate. The server drops each pending entry on settlement, including failure. It never keeps a resolved URL cache or durable artifact store. The existing expiry checks and explicit refresh remain in place. The server's `joined` counter records artifact read joins separately from the SDK calls counted by `started`.
+
+The browser's `reconciliations` counter tracks full display merges. Repeated snapshots and cursor-only advances still count as received. The history writer keeps the existing storage format and writes original commands, identities, recovery transitions, questions and terminal states immediately. It batches ordinary progress over 250 ms and flushes on work completion, conversation switches, page hiding and unmount. Abrupt termination can lose unflushed intermediate progress. Resume using the saved task ID. History writer counters track serialization attempts and successful writes in memory only.
+
+Model observation still checks immediately, waits two seconds after each nonterminal result, and stops observing after the existing fifteen-minute deadline. Browser timer throttling and request latency can increase observed intervals. No provider queue time is inferred.

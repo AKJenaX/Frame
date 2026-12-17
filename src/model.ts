@@ -45,3 +45,25 @@ export function modelSubmission(turn: Turn): { path: string; body?: string } {
     ? { path: `/models/submissions/${encodeURIComponent(turn.key)}` }
     : { path: "/models", body: modelRequestBody(turn) };
 }
+
+/** Observation only. A visibility change or cancel request is not a terminal result. */
+export async function observeModel(
+  initial: Turn["modelTask"],
+  read: (
+    task: NonNullable<Turn["modelTask"]>,
+  ) => Promise<NonNullable<Turn["modelTask"]>>,
+  now = Date.now,
+  pause = (ms: number) =>
+    new Promise<void>((resolve) => setTimeout(resolve, ms)),
+) {
+  const deadline = now() + 15 * 60 * 1000;
+  let task = initial;
+  while (task && task.status !== "COMPLETED") {
+    if (now() > deadline)
+      throw new Error(
+        "Stopped observing after 15 minutes. The Model API job may still run. Resume its existing ID; no new submission is needed.",
+      );
+    task = await read(task);
+    if (task.status !== "COMPLETED") await pause(2000);
+  }
+}

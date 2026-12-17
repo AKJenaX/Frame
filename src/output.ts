@@ -5,6 +5,103 @@ import type {
 } from "@fal-ai/client";
 import type { Snapshot } from "./types";
 
+// Only compare projected display fields. Legacy artifact data and metadata
+// can be large and are never used to render a card.
+function sameSmall(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every(
+      (key) =>
+        Object.hasOwn(b, key) &&
+        sameSmall(Reflect.get(a, key), Reflect.get(b, key)),
+    )
+  );
+}
+function sameItem(a: AgentOutputItem, b: AgentOutputItem) {
+  if (a === b) return true;
+  if (a.type !== b.type || a.id !== b.id) return false;
+  if (a.type === "fal.artifact" && b.type === "fal.artifact") {
+    return (
+      a.kind === b.kind &&
+      a.revision === b.revision &&
+      a.produced_by === b.produced_by &&
+      a.media_type === b.media_type &&
+      a.files?.length === b.files?.length &&
+      (!a.files ||
+        a.files.every((file, i) => {
+          const other = b.files?.[i];
+          return (
+            other &&
+            file.url === other.url &&
+            file.role === other.role &&
+            file.mime_type === other.mime_type &&
+            file.url_expires_at === other.url_expires_at
+          );
+        }))
+    );
+  }
+  if (a.type === "message" && b.type === "message") {
+    return (
+      a.status === b.status &&
+      a.content.length === b.content.length &&
+      a.content.every((part, i) => {
+        const other = b.content[i];
+        return part.type === "output_text"
+          ? other.type === "output_text" && part.text === other.text
+          : other.type === part.type &&
+              part.id === other.id &&
+              part.kind === other.kind &&
+              part.revision === other.revision &&
+              part.fallback_text === other.fallback_text;
+      })
+    );
+  }
+  return sameSmall(a, b);
+}
+function sameList(a: AgentOutputItem[], b: AgentOutputItem[]) {
+  return (
+    a === b || (a.length === b.length && a.every((v, i) => sameItem(v, b[i])))
+  );
+}
+export function displayChanged(
+  a: Snapshot | undefined,
+  b: Snapshot,
+  raw = false,
+) {
+  return (
+    !a ||
+    a.status !== b.status ||
+    a.fal.phase !== b.fal.phase ||
+    (raw ? a.text : (a.displayText ?? a.text)) !==
+      (raw ? b.text : (b.displayText ?? b.text)) ||
+    !sameList(
+      raw ? a.output : (a.displayOutput ?? a.output),
+      raw ? b.output : (b.displayOutput ?? b.output),
+    ) ||
+    !sameList(
+      raw ? a.artifacts : (a.displayArtifacts ?? a.artifacts),
+      raw ? b.artifacts : (b.displayArtifacts ?? b.artifacts),
+    ) ||
+    !sameSmall(a.pending, b.pending) ||
+    !sameSmall(a.fal.pending_submission, b.fal.pending_submission) ||
+    !sameSmall(a.error, b.error) ||
+    !sameSmall(a.mediaWarnings ?? [], b.mediaWarnings ?? []) ||
+    !sameSmall(a.usage, b.usage) ||
+    !sameSmall(a.fal.model_usage, b.fal.model_usage)
+  );
+}
+export function unchangedPayload(a: Snapshot, b: Snapshot) {
+  return (
+    !displayChanged(a, b, true) &&
+    a.fal.conversation_id === b.fal.conversation_id &&
+    sameSmall(a.fal.pending_input_ids, b.fal.pending_input_ids) &&
+    sameSmall(a.fal.final_artifact_ids, b.fal.final_artifact_ids)
+  );
+}
+
 // Incoming order wins. Omitted items keep their position before the next known
 // neighbour, and matching IDs update in place rather than accumulating copies.
 function mergeById<T extends { id: string }>(
@@ -19,19 +116,30 @@ function mergeById<T extends { id: string }>(
       item.id,
       old.has(item.id) ? merge(old.get(item.id)!, item) : item,
     );
-  const result = [...current.values()];
-  previous.forEach((item, index) => {
-    if (current.has(item.id)) return;
-    const nextId = previous
-      .slice(index + 1)
-      .find((candidate) => result.some((next) => next.id === candidate.id))?.id;
-    const position = nextId
-      ? result.findIndex((next) => next.id === nextId)
-      : result.length;
-    result.splice(position, 0, item);
-    current.set(item.id, item);
-  });
-  return result;
+  // Group omitted runs by their next surviving neighbour in one pass.
+  const before = new Map<string, T[]>(),
+    seen = new Set<string>();
+  let omitted: T[] = [];
+  for (const item of previous) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    if (!current.has(item.id)) omitted.push(item);
+    else if (omitted.length) {
+      before.set(item.id, omitted);
+      omitted = [];
+    }
+  }
+  const result: T[] = [];
+  for (const item of current.values()) {
+    const group = before.get(item.id);
+    if (group) result.push(...group);
+    result.push(item);
+  }
+  result.push(...omitted);
+  return result.length === incoming.length &&
+    result.every((item, i) => item === incoming[i])
+    ? incoming
+    : result;
 }
 
 function mergeArtifact(old: AgentArtifact, next: AgentArtifact): AgentArtifact {
@@ -55,16 +163,17 @@ function mergeItem(
       part,
     }));
   };
-  return {
-    ...next,
-    content: mergeById(parts(old), parts(next), (before, after) =>
-      after.part.type === "output_text" &&
-      !after.part.text &&
-      before.part.type === "output_text"
-        ? before
-        : after,
-    ).map(({ part }) => part),
-  };
+  const incoming = parts(next);
+  const merged = mergeById(parts(old), incoming, (before, after) =>
+    after.part.type === "output_text" &&
+    !after.part.text &&
+    before.part.type === "output_text"
+      ? before
+      : after,
+  );
+  return merged === incoming
+    ? next
+    : { ...next, content: merged.map(({ part }) => part) };
 }
 
 export function preserveDisplay(
@@ -83,12 +192,17 @@ export function preserveDisplay(
     mergeArtifact,
   );
   const mediaWarnings = [...(next.mediaWarnings || [])];
+  const withFiles = new Set(
+    artifacts.filter((a) => a.files?.length).map((a) => a.id),
+  );
+  const warned = new Set(mediaWarnings.map((w) => w.artifactId));
   for (const artifact of next.artifacts) {
     if (
       !artifact.files?.length &&
-      artifacts.find((item) => item.id === artifact.id)?.files?.length &&
-      !mediaWarnings.some((warning) => warning.artifactId === artifact.id)
+      withFiles.has(artifact.id) &&
+      !warned.has(artifact.id)
     ) {
+      warned.add(artifact.id);
       mediaWarnings.push({
         artifactId: artifact.id,
         message:
@@ -101,14 +215,8 @@ export function preserveDisplay(
   return {
     ...next,
     mediaWarnings,
-    displayOutput:
-      JSON.stringify(output) === JSON.stringify(next.output)
-        ? undefined
-        : output,
-    displayArtifacts:
-      JSON.stringify(artifacts) === JSON.stringify(next.artifacts)
-        ? undefined
-        : artifacts,
+    displayOutput: output === next.output ? undefined : output,
+    displayArtifacts: artifacts === next.artifacts ? undefined : artifacts,
     displayText: text === next.text ? undefined : text,
   };
 }

@@ -107,9 +107,9 @@ test("every attachment source shares the four-reference limit and MIME/URL valid
   for (const reference of [
     image,
     video,
-    { ...image, source: "url" as const },
+    { ...image, url: "https://example.com/link.png", source: "url" as const },
     generatedReference(
-      { url: image.url, mime_type: image.mime },
+      { url: "https://example.com/result.png", mime_type: image.mime },
       "Generated city",
     ),
   ])

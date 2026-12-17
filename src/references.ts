@@ -18,6 +18,7 @@ export function referenceLabel(reference: Reference): string {
   if (reference.name?.trim()) return reference.name;
   try {
     const url = new URL(reference.url);
+    if (url.protocol !== "https:") return "Media reference";
     const tail = url.pathname.split("/").filter(Boolean).at(-1);
     // Do not display signed query parameters or URL credentials as labels.
     return tail
@@ -40,7 +41,7 @@ export function referenceSource(reference: Reference) {
 
 export function referencePreviewIssue(reference: Reference, failed = false) {
   return (
-    mediaIssue(reference) ||
+    referenceIssue(reference) ||
     (failed
       ? "The preview could not load. Check the source or remove this reference."
       : undefined)
@@ -48,9 +49,21 @@ export function referencePreviewIssue(reference: Reference, failed = false) {
 }
 
 export function referenceIssue(reference: Reference, now = Date.now()) {
+  if (reference.transfer === "unavailable")
+    return "The preview could not load. Remove this reference or refresh its source.";
+  if (reference.transfer) return "Wait for the reference upload to finish.";
   if (!supportedReferenceMime(reference.mime))
     return "Use a JPEG, PNG, WebP, MP4, or WebM reference.";
-  return mediaIssue(reference, now);
+  const issue = mediaIssue(reference, now);
+  if (issue) return issue;
+  const link = new URL(reference.url);
+  if (link.username || link.password)
+    return "Use a public HTTPS URL without credentials.";
+  if (
+    reference.url_expires_at &&
+    !Number.isFinite(Date.parse(reference.url_expires_at))
+  )
+    return "Invalid expiry information. Refresh the source.";
 }
 
 export function addReference(
@@ -64,7 +77,14 @@ export function addReference(
     );
   const issue = referenceIssue(reference, now);
   if (issue) throw new Error(issue);
-  return [...current, reference];
+  if (current.some((item) => item.url === reference.url))
+    throw new Error("This reference is already attached.");
+  return [
+    ...current,
+    reference.localId
+      ? reference
+      : { ...reference, localId: crypto.randomUUID() },
+  ];
 }
 
 export function removeReference(current: Reference[], index: number) {
@@ -91,6 +111,17 @@ export function generatedReference(
 // Only new submissions use this projection. Frozen retry bodies stay untouched.
 export function referenceInputs(references: Reference[]) {
   return references.map(({ url, mime }) => ({ url, mime }));
+}
+
+export function referencesBlocked(refs: Reference[], ready: Reference[]) {
+  return (
+    refs.length > REFERENCE_LIMIT ||
+    refs.some(
+      (ref) =>
+        referenceIssue(ref) ||
+        (ref.source === "upload" && !ready.includes(ref)),
+    )
+  );
 }
 
 export function editReady(references: Reference[], readyImages: Reference[]) {

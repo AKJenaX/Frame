@@ -1,3 +1,4 @@
+import { permitted } from "./execution.js";
 import type { RequestHandler } from "express";
 import { sharedAccess } from "./access.js";
 
@@ -13,6 +14,10 @@ export function createHealthHandler(env: () => NodeJS.ProcessEnv): RequestHandle
     );
     const blocked = shared && !config.APP_ACCESS_TOKEN?.trim();
     res.json({
+      execution: {
+        agent: permitted("agent", config.FRAME_EXECUTION ?? "both"),
+        model: permitted("model", config.FRAME_EXECUTION ?? "both"),
+      },
       configured: !!config.FAL_KEY?.trim() && !blocked,
       protected: !!config.APP_ACCESS_TOKEN || shared,
       agentAuthorization: "unverified",

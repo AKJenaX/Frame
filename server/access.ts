@@ -37,8 +37,13 @@ export function sharedAccess(
 export function createAccessMiddleware(
   config: () => AccessConfig,
 ): RequestHandler {
+  // A workspace has one accepted identity. Rotate its opaque read scope if
+  // the authorization configuration changes during the lifetime of this app.
+  let previous: AccessConfig | undefined;
+  let scope = {};
   return (req, res, next) => {
     const c = config();
+    const rejected = req.path === "/upload" ? { uploadRejected: true } : {};
     const shared = sharedAccess(
       c,
       req.socket.remoteAddress || "",
@@ -50,6 +55,7 @@ export function createAccessMiddleware(
     );
     if (shared && !c.token?.trim()) {
       res.status(503).json({
+        ...rejected,
         error:
           "Shared access is disabled. The server owner must configure APP_ACCESS_TOKEN before enabling fal operations.",
       });
@@ -58,16 +64,23 @@ export function createAccessMiddleware(
     if (c.token && req.headers.authorization !== `Bearer ${c.token}`) {
       res
         .status(401)
-        .json({ error: "Enter the workspace access token to continue." });
+        .json({
+          ...rejected,
+          error: "Enter the workspace access token to continue.",
+        });
       return;
     }
     if (!c.key?.trim()) {
       res.status(503).json({
+        ...rejected,
         error:
           "Live generation is not connected. Add FAL_KEY to the server .env and restart. Explore the sample conversation in the meantime.",
       });
       return;
     }
+    if (c.token !== previous?.token || c.key !== previous?.key) scope = {};
+    previous = c;
+    res.locals.readScope = scope;
     next();
   };
 }

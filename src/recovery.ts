@@ -1,6 +1,6 @@
 import type { AnswerCommand, Conversation, Snapshot, Turn } from "./types";
 import { isModelKind } from "../server/model-contract";
-import { preserveDisplay } from "./output";
+import { preserveDisplay, unchangedPayload } from "./output";
 
 export const STORE = "frame.conversations.v1";
 export const terminal = (s?: Snapshot) =>
@@ -12,6 +12,7 @@ export const active = (s?: Snapshot) =>
   !s.fal.pending_submission;
 export const unresolved = (t?: Turn) =>
   !!t &&
+  !t.blocked &&
   (t.mode === "model"
     ? retiredModelTurn(t)
       ? false
@@ -80,6 +81,7 @@ export function retiredModelTurn(t: Turn) {
 export function recoveryAction(
   t: Turn,
 ): "retry" | "answer" | "refresh" | "resume" | undefined {
+  if (t.blocked) return;
   if (t.mode === "model") {
     if (retiredModelTurn(t)) return;
     if (!t.modelTask) return "retry"; // Model handler looks up receipt; never replays a started POST.
@@ -87,25 +89,53 @@ export function recoveryAction(
     if (t.modelTask.status !== "COMPLETED") return "resume";
     return;
   }
-  if (!t.snapshot) return "retry";
+  if (!t.snapshot) return t.acceptedId ? "refresh" : "retry";
   if (terminal(t.snapshot) && t.savedAnswer) return "refresh";
   if (t.savedAnswer) return savedAnswer(t) ? "answer" : "refresh";
   if (t.snapshot.fal.pending_submission) return "refresh";
   if (active(t.snapshot)) return "resume";
   if (t.error) return "refresh";
 }
+export function staleSnapshot(t: Turn, s: Snapshot) {
+  const prior = t.snapshot;
+  return !!(
+    (t.acceptedId && t.acceptedId !== s.id) ||
+    (prior &&
+      (prior.id !== s.id ||
+        prior.fal.sequence_number > s.fal.sequence_number ||
+        (prior.fal.sequence_number === s.fal.sequence_number &&
+          terminal(prior) &&
+          !terminal(s))))
+  );
+}
 export function reconcileSnapshot(
   t: Turn,
   s: Snapshot,
   rejectionStatus?: number,
+  onReconcile?: () => void,
 ): Turn {
-  if (
-    t.snapshot &&
-    (t.snapshot.id !== s.id ||
-      t.snapshot.fal.sequence_number > s.fal.sequence_number)
-  )
-    return t;
-  const next = { ...t, snapshot: preserveDisplay(t.snapshot, s) };
+  if (staleSnapshot(t, s)) return t;
+  // A missing measurement is not a fresh reading. Preserve explicit nulls.
+  if (t.snapshot)
+    s = {
+      ...s,
+      usage: s.usage === undefined ? t.snapshot.usage : s.usage,
+      fal:
+        s.fal.model_usage === undefined &&
+        t.snapshot.fal.model_usage !== undefined
+          ? { ...s.fal, model_usage: t.snapshot.fal.model_usage }
+          : s.fal,
+    };
+  const prior = t.snapshot;
+  const unchanged = prior && unchangedPayload(prior, s);
+  if (!unchanged) onReconcile?.();
+  const snapshot =
+    prior && unchanged
+      ? prior.fal.sequence_number === s.fal.sequence_number
+        ? prior
+        : { ...prior, fal: s.fal }
+      : preserveDisplay(prior, s);
+  const next = { ...t, snapshot };
   const saved = savedAnswer({ ...t, snapshot: s });
   if (saved && !s.fal.pending_submission) {
     const input = s.output.find(
@@ -121,7 +151,9 @@ export function reconcileSnapshot(
     )
       next.savedAnswer = undefined;
   }
-  return next;
+  return next.snapshot === t.snapshot && next.savedAnswer === t.savedAnswer
+    ? t
+    : next;
 }
 export function restoredAnswers(command?: AnswerCommand) {
   return command?.answer.kind === "answers"
@@ -157,7 +189,9 @@ export function restoreHistory(
               t.references.every(
                 (r) =>
                   r &&
-                  typeof r.url === "string" &&
+                  (typeof r.url === "string" ||
+                    (r.url == null &&
+                      !!(t.snapshot || t.acceptedId || t.modelTask))) &&
                   typeof r.mime === "string" &&
                   (r.name === undefined || typeof r.name === "string"),
               ) &&
@@ -184,6 +218,29 @@ export function restoreHistory(
       .map((c) => ({
         ...c,
         turns: c.turns.map((t: Turn) => {
+          // A legacy reference may have lost its local file. Keep accepted
+          // task identity and the frozen command intact, without reattaching.
+          if (
+            t.references.some((r) => typeof r.url !== "string" || r.transfer)
+          ) {
+            t = {
+              ...t,
+              references: t.references.map((r) =>
+                typeof r.url === "string" && !r.transfer
+                  ? r
+                  : {
+                      url: "",
+                      name: r.name,
+                      mime: r.mime,
+                      source: r.source,
+                      localId: r.localId,
+                      transfer: "unavailable",
+                    },
+              ),
+            };
+          }
+          if (!t.mode && t.modelTask && !t.snapshot)
+            t = { ...t, mode: "model", modelKind: t.modelTask.kind };
           if (t.savedAnswer || !t.snapshot || !legacy) return t;
           const ids = [
             ...t.snapshot.pending.map((q) => q.id),

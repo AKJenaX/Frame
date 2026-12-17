@@ -1,3 +1,4 @@
+import { imageMounted, imageEnded, type MetricTurn } from "./execution-metrics";
 import { useState } from "react";
 import { ExternalLink, Film, Image } from "lucide-react";
 import type { AgentArtifact } from "@fal-ai/client";
@@ -40,12 +41,16 @@ export function ReuseReferenceButton({
 }
 
 function MediaFile({
+  metricTurn,
+  slot,
   file,
   name,
   onUseReference,
   reuseDisabledReason,
   prompt,
 }: {
+  metricTurn?: MetricTurn;
+  slot: string;
   file: MediaFileData;
   name: string;
   prompt?: string;
@@ -70,12 +75,19 @@ function MediaFile({
           >
             <img
               key={attempt}
+              ref={(node) => imageMounted(node, metricTurn, slot)}
               src={file.url}
               alt="Generated creative result"
               data-loaded={loaded}
-              onLoad={() => setLoaded(true)}
+              onLoad={(e) => {
+                imageEnded(e.currentTarget, true);
+                setLoaded(true);
+              }}
               loading="lazy"
-              onError={() => setFailed(true)}
+              onError={(e) => {
+                imageEnded(e.currentTarget, false);
+                setFailed(true);
+              }}
             />
           </a>
         ) : file.mime_type.startsWith("video/") ? (
@@ -156,11 +168,13 @@ function MediaFile({
   );
 }
 export function ArtifactCards({
+  metricTurn,
   artifacts,
   prompt,
   onUseReference,
   reuseDisabledReason,
 }: {
+  metricTurn?: MetricTurn;
   artifacts: AgentArtifact[];
   prompt?: string;
   onUseReference?: UseReference;
@@ -173,6 +187,8 @@ export function ArtifactCards({
         return files.length ? (
           files.map((f, i) => (
             <MediaFile
+              metricTurn={metricTurn}
+              slot={`${a.id}:${i}`}
               key={`${a.id}:${i}:${f.url}`}
               file={f}
               prompt={prompt}

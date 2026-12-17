@@ -1,3 +1,7 @@
+import { ReferenceSession, UploadRejected } from "./reference-session";
+import { localReferenceMetrics } from "./execution-metrics";
+import { historyWriter, progressOnly } from "./history-writer";
+import { execution } from "./execution-metrics";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -14,7 +18,6 @@ import {
 import type { AgentInputRequest, AgentAnswer } from "@fal-ai/client";
 import type { Conversation, Turn, Snapshot, Reference } from "./types";
 import {
-  STORE,
   active,
   terminal,
   unresolved,
@@ -24,6 +27,7 @@ import {
   recoveryAction,
   retiredModelTurn,
   reconcileSnapshot,
+  staleSnapshot,
   restoreHistory,
 } from "./recovery";
 import type { UseReference } from "./MediaResults";
@@ -35,16 +39,15 @@ import {
   isEditingModel,
   modelRequestBody,
   modelSubmission,
+  observeModel,
   taskPath,
 } from "./model";
 import type { ModelKind, ModelTask } from "./model";
 import { useConversationScroll } from "./useConversationScroll";
 import { ReferenceAttachments } from "./ReferenceAttachments";
 import {
-  addReference,
   editReady,
-  supportedReferenceMime,
-  removeReference,
+  referencesBlocked,
   generatedReference,
   referenceInputs,
   referenceIssue,
@@ -61,6 +64,13 @@ import { PromptComposer } from "./PromptComposer";
 import { ConnectionDialog } from "./ConnectionDialog";
 import { sessionValue, saveSessionValue } from "./storage";
 import { readDiagnostic, diagnosticLabel } from "./diagnostics";
+import {
+  acceptedSnapshot,
+  createSubmissionGate,
+  referenceCount,
+  selection,
+  usageLabel,
+} from "./execution";
 import "./styles.css";
 
 const refinementExample =
@@ -91,9 +101,9 @@ const examples = [
     label: "Start with a reference",
   },
 ];
-function readHistory(): Conversation[] {
+function readHistory(raw: string | null): Conversation[] {
   try {
-    return restoreHistory(localStorage.getItem(STORE), (key) => {
+    return restoreHistory(raw, (key) => {
       try {
         return sessionStorage.getItem(key);
       } catch {
@@ -117,9 +127,16 @@ class ApiError extends Error {
     public status: number,
     public responseId?: string,
     public diagnostic?: import("../server/errors").Diagnostic,
+    public executionBlocked?: boolean,
   ) {
     super(message);
   }
+}
+function submissionFailure(error: unknown) {
+  return error instanceof ApiError &&
+    [400, 401, 403, 413, 422].includes(error.status)
+    ? "rejected"
+    : "unknown";
 }
 function failurePatch(error: unknown): Partial<Turn> {
   return {
@@ -132,7 +149,19 @@ function failurePatch(error: unknown): Partial<Turn> {
 }
 
 function App() {
-  const [chats, setChats] = useState<Conversation[]>(readHistory),
+  const [history] = useState(() =>
+    historyWriter(
+      {
+        getItem: (k) => localStorage.getItem(k),
+        setItem: (k, v) => localStorage.setItem(k, v),
+      },
+      (message) => setError(message),
+    ),
+  );
+  useEffect(() => history.listen(window, document), [history]);
+  const [chats, setChats] = useState<Conversation[]>(() =>
+      readHistory(history.read()),
+    ),
     [selected, setSelected] = useState<string | null>(null),
     [prompt, setPrompt] = useState(""),
     [starter, setStarter] = useState<(typeof examples)[number]>(),
@@ -140,7 +169,6 @@ function App() {
     [readyImages, setReadyImages] = useState<Reference[]>([]),
     [refs, setRefs] = useState<Reference[]>([]),
     [busy, setBusy] = useState(false),
-    [uploading, setUploading] = useState(false),
     [referenceNotice, setReferenceNotice] = useState(""),
     [error, setError] = useState(""),
     [configured, setConfigured] = useState(false),
@@ -153,12 +181,51 @@ function App() {
     [urlOpen, setUrlOpen] = useState(false),
     [url, setUrl] = useState(""),
     [mime, setMime] = useState<Reference["mime"]>("image/png");
+  const [uploads] = useState(
+    () =>
+      new ReferenceSession(setRefs, (message, failed) => {
+        if (failed) setError(message);
+        else setReferenceNotice(message);
+      }),
+  );
+  const uploading = refs.some(
+    (ref) => ref.transfer === "checking" || ref.transfer === "uploading",
+  );
   const file = useRef<HTMLInputElement>(null),
     stream = useRef<AbortController | null>(null),
     chatsRef = useRef(chats),
     busyRef = useRef(false);
   const [cancelling, setCancelling] = useState(false);
-  const [mode, setMode] = useState<"agent" | "model">("agent");
+  const [mode, setMode] = useState<"agent" | "model" | "">("agent");
+  const [permissions, setPermissions] = useState({ agent: true, model: true });
+  const blockedMode = mode && !permissions[mode];
+  const gate = useRef(createSubmissionGate());
+  async function guarded(work: () => Promise<void>) {
+    try {
+      const ran = await gate.current(
+        async () => {
+          history.flush();
+          if (!history.current() || history.dirty()) {
+            setError(
+              "History changed in another tab. Reopen Frame before continuing to avoid duplicate work.",
+            );
+            return;
+          }
+          await work();
+        },
+        navigator.locks,
+        localStorage,
+      );
+      if (!ran)
+        setError(
+          "A request is active in Frame. Check the other tab or wait for it to finish.",
+        );
+    } catch {
+      setError(
+        "Could not coordinate submission. Check saved tasks and browser storage before trying again.",
+      );
+    }
+  }
   const [modelKind, setModelKind] = useState<ModelKind>("image");
   const modelEditing = mode === "model" && isEditingModel(modelKind);
   const textToImage = mode === "model" && !modelEditing;
@@ -166,7 +233,7 @@ function App() {
     setStarter(undefined);
     setRefining(false);
     setReadyImages([]);
-    setRefs([]);
+    uploads.clear();
     setReferenceNotice("");
     setUrlOpen(false);
     setUrl("");
@@ -183,11 +250,13 @@ function App() {
   // Recheck a time-limited link even when the draft stays idle.
   const [, checkExpiry] = useState(0);
   useEffect(() => {
-    if (!refining && !modelEditing) return;
     const timers = refs.map((ref) => {
       const delay = Date.parse(ref.url_expires_at || "") - Date.now();
       if (delay > 0 && delay <= 2147483647)
-        return window.setTimeout(() => checkExpiry((n) => n + 1), delay + 1);
+        return window.setTimeout(() => {
+          localReferenceMetrics.count("expired");
+          checkExpiry((n) => n + 1);
+        }, delay + 1);
     });
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [refs, refining, modelEditing]);
@@ -200,18 +269,12 @@ function App() {
       !!last?.snapshot?.pending.length ||
       !!last?.snapshot?.fal.pending_submission ||
       !!last?.savedAnswer;
-  function storeChats(next: Conversation[], required = false) {
-    try {
-      localStorage.setItem(STORE, JSON.stringify(next));
-    } catch {
-      if (required)
-        throw new Error(
-          "Unable to save the original command. Nothing was submitted. Free browser storage before trying again.",
-        );
-      setError(
-        "Browser storage is unavailable or full. The latest task state is only in memory; keep this page open and preserve its response ID.",
-      );
-    }
+  function storeChats(
+    next: Conversation[],
+    required = false,
+    immediate = true,
+  ) {
+    history.save(next, immediate, required);
     chatsRef.current = next;
     setChats(next);
   }
@@ -222,6 +285,7 @@ function App() {
     return true;
   }
   function endWork() {
+    history.flush();
     busyRef.current = false;
     setBusy(false);
   }
@@ -229,6 +293,7 @@ function App() {
     loadHealth()
       .then((d) => {
         setConfigured(d.configured);
+        if (d.execution) setPermissions(d.execution);
         setProtectedApi(d.protected);
         if (d.error) setError(d.error);
       })
@@ -244,28 +309,56 @@ function App() {
     required = false,
     rejectionStatus?: number,
   ) {
-    storeChats(
-      chatsRef.current.map((c) =>
-        c.id === cid
-          ? {
-              ...c,
-              updated: Date.now(),
-              turns: c.turns.map((t) => {
-                if (t.id !== tid) return t;
-                const { snapshot, ...rest } = patch;
-                if (Object.hasOwn(rest, "error") && rest.error === undefined)
-                  rest.diagnostic = undefined;
-                const next = snapshot
-                  ? reconcileSnapshot(t, snapshot, rejectionStatus)
-                  : t;
-                if (snapshot && next === t) return { ...t, ...rest }; // Preserve newer state, but retain cancellation acknowledgement.
-                return { ...next, ...rest };
-              }),
-            }
-          : c,
-      ),
-      required,
-    );
+    const chats = chatsRef.current;
+    const index = chats.findIndex((c) => c.id === cid);
+    const conversation = chats[index];
+    if (!conversation) return;
+    const position = conversation.turns.findIndex((t) => t.id === tid);
+    const t = conversation.turns[position];
+    if (!t) return;
+    const { snapshot, ...rest } = patch;
+    if (Object.hasOwn(rest, "error") && rest.error === undefined)
+      rest.diagnostic = undefined;
+    let next = t;
+    if (snapshot) {
+      const metrics = execution(t);
+      next = reconcileSnapshot(t, snapshot, rejectionStatus, () =>
+        metrics.reconciled(),
+      );
+      const stale = next === t && staleSnapshot(t, snapshot);
+      metrics.agent(snapshot, t.snapshot, stale ? undefined : next.snapshot);
+      if (stale) {
+        if (!patch.cancelRequested || t.cancelRequested) return;
+        next = { ...t, cancelRequested: true };
+        delete rest.error;
+        delete rest.diagnostic;
+      }
+    }
+    if (patch.modelTask && !patch.cancelRequested) {
+      if (
+        t.modelTask &&
+        (t.modelTask.id !== patch.modelTask.id ||
+          (t.modelTask.status === "COMPLETED" &&
+            patch.modelTask.status !== "COMPLETED"))
+      )
+        return;
+      execution(t).model(patch.modelTask);
+    }
+    if (
+      next === t &&
+      (Object.keys(rest) as (keyof typeof rest)[]).every(
+        (k) => t[k] === rest[k],
+      )
+    ) {
+      if (required) history.flush(true);
+      return;
+    }
+    next = { ...next, ...rest };
+    const turns = conversation.turns.slice();
+    turns[position] = next;
+    const updated = chats.slice();
+    updated[index] = { ...conversation, turns, updated: Date.now() };
+    storeChats(updated, required, !progressOnly(t, next));
   }
   async function api(endpoint: string, body?: unknown) {
     const r = await fetch("/api" + endpoint, {
@@ -283,6 +376,8 @@ function App() {
         error:
           "The server returned an unreadable response. Recover the saved task before starting another.",
       }));
+      if (endpoint === "/upload" && d.uploadRejected === true)
+        throw new UploadRejected();
       if (isAgentAuthorizationFailure(r.status, d))
         setAuthorizationFailed(true);
       throw new ApiError(
@@ -290,11 +385,17 @@ function App() {
         r.status,
         d.responseId,
         readDiagnostic(d.diagnostic),
+        d.executionBlocked === true,
       );
     }
     return r;
   }
-  async function observe(cid: string, tid: string, id: string) {
+  function observe(cid: string, tid: string, id: string) {
+    return execution({ id: tid, mode: "agent" }).observe(() =>
+      readStream(cid, tid, id),
+    );
+  }
+  async function readStream(cid: string, tid: string, id: string) {
     const controller = new AbortController();
     stream.current = controller;
     const r = await fetch(`/api/responses/${encodeURIComponent(id)}/stream`, {
@@ -372,13 +473,16 @@ function App() {
     if (t.mode === "model") {
       if (!t.modelTask) return;
       const modelTask: ModelTask = await (await api(taskPath(t))).json();
+      if (media && modelTask.error)
+        localReferenceMetrics.count("refreshFailures");
       update(cid, t.id, { modelTask, error: undefined });
       return;
     }
-    if (!t.snapshot) return;
+    const responseId = t.snapshot?.id ?? t.acceptedId;
+    if (!responseId) return;
     const s: Snapshot = await (
       await api(
-        `/responses/${encodeURIComponent(t.snapshot.id)}${media ? "?refreshMedia=1" : ""}`,
+        `/responses/${encodeURIComponent(responseId)}${media ? "?refreshMedia=1" : ""}`,
       )
     ).json();
     update(
@@ -393,8 +497,12 @@ function App() {
   async function refresh(t: Turn, media = false) {
     if (!chat || !beginWork()) return;
     try {
-      await readSnapshot(chat.id, t, media);
+      const refreshed = await readSnapshot(chat.id, t, media);
+      if (media && refreshed?.mediaWarnings?.length)
+        localReferenceMetrics.count("refreshFailures");
     } catch (e) {
+      if (media) localReferenceMetrics.count("refreshFailures");
+      execution(t).failure("retrieval");
       update(chat.id, t.id, failurePatch(e));
     } finally {
       endWork();
@@ -405,7 +513,12 @@ function App() {
     if (!beginWork()) return;
     setError("");
     update(cid, turn.id, { error: undefined });
+    let dispatched = false;
     try {
+      if (recover && turn.acceptedId && !turn.snapshot) {
+        await readSnapshot(cid, turn);
+        return;
+      }
       if (recover && turn.snapshot) {
         if (active(turn.snapshot))
           await observe(cid, turn.id, turn.snapshot.id);
@@ -414,20 +527,59 @@ function App() {
       }
       const body = requestBody(turn);
       update(cid, turn.id, { requestBody: body }, true);
-      const response: Snapshot = await (await api("/responses", body)).json();
+      dispatched = true;
+      execution(turn).submit();
+      const response = await acceptedSnapshot(
+        await api("/responses", body),
+        (acceptedId) => {
+          execution(turn).accepted();
+          update(cid, turn.id, { acceptedId });
+        },
+      );
       update(cid, turn.id, { snapshot: response });
       if (active(response)) await observe(cid, turn.id, response.id);
     } catch (e) {
-      const message = (e as Error).message;
-      update(cid, turn.id, failurePatch(e));
-      if (e instanceof ApiError && e.responseId && !turn.snapshot) {
+      const current = chatsRef.current
+        .find((c) => c.id === cid)
+        ?.turns.find((t) => t.id === turn.id);
+      const accepted = current?.acceptedId;
+      if (e instanceof ApiError && e.responseId && !accepted)
+        execution(turn).accepted();
+      else if (dispatched || accepted || current?.snapshot)
+        execution(turn).failure(
+          accepted || current?.snapshot ? "retrieval" : submissionFailure(e),
+        );
+      update(
+        cid,
+        turn.id,
+        accepted && !current?.snapshot && !(e instanceof ApiError)
+          ? {
+              error:
+                "Response accepted. Refresh or resume this existing task to recover its latest state.",
+            }
+          : {
+              ...failurePatch(e),
+              blocked: e instanceof ApiError && e.executionBlocked,
+            },
+      );
+      if (
+        e instanceof ApiError &&
+        e.responseId &&
+        !turn.snapshot &&
+        !accepted
+      ) {
+        update(cid, turn.id, { acceptedId: e.responseId });
+        execution(turn).beginRecovery();
         try {
           const s: Snapshot = await (
             await api(`/responses/${encodeURIComponent(e.responseId)}`)
           ).json();
-          update(cid, turn.id, { snapshot: s, error: message });
+          update(cid, turn.id, { snapshot: s, error: undefined });
         } catch {
-          /* Original body and key remain available for exact replay. */
+          execution(turn).failure("retrieval");
+          /* Keep the accepted ID for retrieval only. */
+        } finally {
+          execution(turn).endRecovery();
         }
       }
     } finally {
@@ -438,6 +590,8 @@ function App() {
     if (!beginWork()) return;
     const controller = new AbortController();
     stream.current = controller;
+    let dispatched = false;
+    let reading = !!turn.modelTask || !!turn.modelSubmissionStarted;
     try {
       let modelTask = turn.modelTask;
       if (!modelTask) {
@@ -450,15 +604,18 @@ function App() {
             true,
           );
         // Missing body means GET receipt lookup, never another generation POST.
+        if (submission.body) {
+          dispatched = true;
+          execution(turn).submit();
+        }
         modelTask = await (await api(submission.path, submission.body)).json();
+        if (submission.body && modelTask?.id) execution(turn).accepted();
+        reading = true;
         update(cid, turn.id, { modelTask, error: undefined });
       }
-      const deadline = Date.now() + 15 * 60 * 1000;
-      while (modelTask && modelTask.status !== "COMPLETED") {
-        if (Date.now() > deadline)
-          throw new Error(
-            "Stopped observing after 15 minutes. The Model API job may still run. Resume its existing ID; no new submission is needed.",
-          );
+      execution(turn).beginPolling();
+      await observeModel(modelTask, async (modelTask) => {
+        execution(turn).poll();
         const response = await fetch(
           "/api" + taskPath({ ...turn, modelTask }),
           {
@@ -479,21 +636,40 @@ function App() {
         const latest: ModelTask = await response.json();
         if (latest.id !== modelTask.id || latest.mode !== "model")
           throw new Error("The Model API returned a different task identity.");
-        modelTask = latest;
-        update(cid, turn.id, { modelTask, error: undefined });
-        if (modelTask.status !== "COMPLETED")
-          await new Promise<void>((resolve) => setTimeout(resolve, 2000));
-      }
+        update(cid, turn.id, { modelTask: latest, error: undefined });
+        return latest;
+      });
     } catch (e) {
-      update(cid, turn.id, failurePatch(e));
+      if (dispatched || reading)
+        execution(turn).failure(reading ? "retrieval" : submissionFailure(e));
+      update(cid, turn.id, {
+        ...failurePatch(e),
+        blocked: e instanceof ApiError && e.executionBlocked,
+      });
     } finally {
       controller.abort();
       if (stream.current === controller) stream.current = null;
       endWork();
     }
   }
-  function submit() {
+  async function submit() {
     if (
+      refs.length !== uploads.references.length ||
+      refs.some((r, i) => r !== uploads.references[i]) ||
+      referencesBlocked(refs, readyImages)
+    ) {
+      localReferenceMetrics.count("rejected");
+      const invalid = refs.find((r) => referenceIssue(r));
+      setError(
+        invalid
+          ? referenceLabel(invalid) + ": " + referenceIssue(invalid)
+          : "Check the attached references and wait for uploaded previews before sending.",
+      );
+      return;
+    }
+    if (
+      blockedMode ||
+      !mode ||
       !prompt.trim() ||
       editBlocked() ||
       busyRef.current ||
@@ -514,13 +690,6 @@ function App() {
       );
       return;
     }
-    const unavailable = refs.find((reference) => referenceIssue(reference));
-    if (unavailable) {
-      setError(
-        `${referenceLabel(unavailable)}: ${referenceIssue(unavailable)} Remove or refresh this reference before submitting.`,
-      );
-      return;
-    }
     const cid = chat?.id || crypto.randomUUID();
     const turn: Turn = {
       id: crypto.randomUUID(),
@@ -530,6 +699,7 @@ function App() {
       ...(mode === "model"
         ? { mode, modelKind }
         : {
+            mode,
             previousId: last?.mode !== "model" ? last?.snapshot?.id : undefined,
           }),
     };
@@ -566,7 +736,7 @@ function App() {
     setPrompt("");
     resetAttachments();
     setSample(false);
-    void run(cid, turn);
+    await run(cid, turn);
   }
   async function answer(
     t: Turn,
@@ -603,6 +773,7 @@ function App() {
       update(chat.id, t.id, { snapshot: s, error: undefined });
       if (active(s)) await observe(chat.id, t.id, s.id);
     } catch (e) {
+      execution(t).failure("answer");
       update(chat.id, t.id, failurePatch(e));
       if (e instanceof ApiError && [400, 409, 410, 422].includes(e.status)) {
         try {
@@ -611,6 +782,7 @@ function App() {
             "The input changed or was rejected. The latest task state is shown; review its current question before answering.",
           );
         } catch {
+          execution(t).failure("retrieval");
           /* Keep the exact saved answer until the latest state can be read. */
         }
       }
@@ -627,6 +799,7 @@ function App() {
         cancelling
       )
         return;
+      execution(t).cancel();
       setCancelling(true);
       try {
         await api(taskPath(t) + "/cancel", {});
@@ -639,6 +812,7 @@ function App() {
           cancelRequested: true,
         });
       } catch (e) {
+        execution(t).failure("cancel");
         update(chat.id, t.id, {
           error: `Cancellation could not be confirmed: ${(e as Error).message}`,
         });
@@ -647,11 +821,14 @@ function App() {
       }
       return;
     }
-    if (!chat || !t?.snapshot || terminal(t.snapshot) || cancelling) return;
+    const responseId = t?.snapshot?.id ?? t?.acceptedId;
+    if (!chat || !t || !responseId || terminal(t.snapshot) || cancelling)
+      return;
+    execution(t).cancel();
     setCancelling(true);
     try {
       const s: Snapshot = await (
-        await api(`/responses/${t.snapshot.id}/cancel`, {})
+        await api(`/responses/${encodeURIComponent(responseId)}/cancel`, {})
       ).json();
       update(chat.id, t.id, {
         snapshot: s,
@@ -661,6 +838,7 @@ function App() {
       if (!busyRef.current && active(s))
         void run(chat.id, { ...t, snapshot: s, cancelRequested: true }, true);
     } catch (e) {
+      execution(t).failure("cancel");
       update(chat.id, t.id, {
         error: `Cancellation could not be confirmed: ${(e as Error).message} Refresh the task before retrying cancellation.`,
       });
@@ -668,20 +846,44 @@ function App() {
       setCancelling(false);
     }
   }
-  function recover(t: Turn) {
+  async function recover(t: Turn) {
+    const row = execution(t);
+    row.beginRecovery();
+    try {
+      await recoverTurn(t);
+    } finally {
+      row.endRecovery();
+    }
+  }
+  async function recoverTurn(t: Turn) {
     if (t.mode === "model" && !t.modelTask) {
-      if (chat) void runModel(chat.id, t);
+      if (chat) await runModel(chat.id, t);
       return;
     }
     switch (recoveryAction(t)) {
       case "answer":
-        void answer(t);
+        await answer(t);
         break;
       case "refresh":
-        void refresh(t);
+        await refresh(t);
         break;
       default:
-        if (chat) void run(chat.id, t, true);
+        if (
+          !t.snapshot &&
+          !t.acceptedId &&
+          !selection(t) &&
+          (mode !== "agent" ||
+            t.modelKind ||
+            t.modelSubmissionStarted ||
+            t.modelTask ||
+            (t.requestBody && Object.hasOwn(JSON.parse(t.requestBody), "kind")))
+        ) {
+          setError(
+            "Original mode unclear. Only select Agent SDK for a known Agent request. Check saved tasks first.",
+          );
+          return;
+        }
+        if (chat) await run(chat.id, t, true);
     }
   }
   function attachReference(reference: Reference) {
@@ -696,7 +898,7 @@ function App() {
     }
     if (busyRef.current || uploading) return false;
     try {
-      setRefs(addReference(refs, reference));
+      uploads.attach(reference);
       if (generatedImage) setRefining(true);
       setError("");
       setReferenceNotice(
@@ -720,53 +922,35 @@ function App() {
     }
   };
   async function upload(f: File) {
-    if (textToImage || busyRef.current || uploading) return;
-    if (
-      modelEditing &&
-      (!supportedReferenceMime(f.type) || !f.type.startsWith("image/"))
-    ) {
-      setError("Image editing accepts JPEG, PNG or WebP references.");
-      return;
-    }
+    if (textToImage || busyRef.current) return;
     setError("");
-    if (refs.length >= 4) {
-      setError("Use up to 4 references per request.");
-      return;
-    }
-    if (!f.size || f.size > 10 * 1024 * 1024) {
-      setError("Choose a nonempty file up to 10 MB.");
-      return;
-    }
     setReferenceNotice("");
-    setUploading(true);
-    try {
-      const data = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(",")[1]);
-        reader.onerror = reject;
-        reader.readAsDataURL(f);
-      });
-      const ref = await (
-        await api("/upload", { name: f.name, mime: f.type, data })
-      ).json();
-      setRefs(addReference(refs, { ...ref, name: f.name, source: "upload" }));
-      setReferenceNotice(
-        "File uploaded to fal storage. Send starts the creative request.",
-      );
-    } catch (e) {
-      setError(
-        "Upload failed. " +
-          (e instanceof Error
-            ? e.message
-            : "Could not read the file. Choose it again."),
-      );
-    } finally {
-      setUploading(false);
-    }
+    await uploads.select(
+      f,
+      {
+        scope: async () => (await (await api("/upload/session")).json()).scope,
+        upload: async (file, stillNeeded) => {
+          const data = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result).split(",")[1]);
+            reader.onerror = reader.onabort = () =>
+              reject(new UploadRejected());
+            reader.readAsDataURL(file);
+          });
+          if (!stillNeeded()) throw new UploadRejected();
+          return (
+            await api("/upload", { name: file.name, mime: file.type, data })
+          ).json();
+        },
+      },
+      modelEditing,
+    );
   }
   function newChat() {
     if (busyRef.current || uploading) return;
+    history.flush();
     setSelected(null);
+    if (!mode) setMode("agent");
     setSample(false);
     setPrompt("");
     resetAttachments();
@@ -839,6 +1023,13 @@ function App() {
                   title={c.title}
                   key={c.id}
                   onClick={() => {
+                    const restored = selection(c.turns.at(-1));
+                    setMode(restored?.mode ?? "");
+                    if (restored?.mode === "model") {
+                      setModelKind(restored.kind);
+                      setMime("image/png");
+                    }
+                    history.flush();
                     setSelected(c.id);
                     setSample(false);
                     setMobile(false);
@@ -943,6 +1134,7 @@ function App() {
               <button
                 className="sample-link"
                 onClick={() => {
+                  history.flush();
                   setSample(true);
                   setError("");
                 }}
@@ -1034,7 +1226,11 @@ function App() {
                       </span>
                       Frame{" "}
                       <small>
-                        {t.mode === "model" ? "FAL MODEL API" : "FAL AGENT SDK"}
+                        {t.mode === "model"
+                          ? "FAL MODEL API"
+                          : selection(t)?.mode === "agent"
+                            ? "FAL AGENT SDK"
+                            : "SAVED REQUEST"}
                       </small>
                     </div>
                     {t.mode === "model" ? (
@@ -1047,6 +1243,9 @@ function App() {
                               : "Saved task")}
                           {retiredModelTurn(t) && " · Archived video fallback"}
                         </p>
+                        <small className="diagnostic">
+                          Usage and settled cost unavailable
+                        </small>
                         {t.modelTask ? (
                           <>
                             <div className="status" role="status">
@@ -1073,6 +1272,7 @@ function App() {
                               </details>
                             )}
                             <ArtifactCards
+                              metricTurn={{ id: t.id, mode: t.mode }}
                               artifacts={t.modelTask.artifacts}
                               prompt={t.prompt}
                               onUseReference={reuseGenerated}
@@ -1104,7 +1304,7 @@ function App() {
                               <button
                                 className="secondary"
                                 disabled={busy}
-                                onClick={() => void refresh(t)}
+                                onClick={() => void refresh(t, true)}
                               >
                                 Refresh media links / Model API result
                               </button>
@@ -1116,18 +1316,21 @@ function App() {
                             </p>
                           </>
                         ) : (
-                          <div className="assistant-text">
-                            {retiredModelTurn(t)
-                              ? "This saved video model is outside the current allowlist."
-                              : busy
-                                ? "Submitting to the Model API queue…"
-                                : "No request ID received. Recover the saved submission receipt without sending another generation."}
-                          </div>
+                          !t.blocked && (
+                            <div className="assistant-text">
+                              {retiredModelTurn(t)
+                                ? "This saved video model is outside the current allowlist."
+                                : busy
+                                  ? "Submitting to the Model API queue…"
+                                  : "No request ID received. Recover the saved submission receipt without sending another generation."}
+                            </div>
+                          )
                         )}
                       </>
                     ) : t.snapshot ? (
                       <>
                         <AgentOutput
+                          metricTurn={{ id: t.id, mode: t.mode }}
                           snapshot={t.snapshot}
                           prompt={t.prompt}
                           onUseReference={reuseGenerated}
@@ -1148,9 +1351,10 @@ function App() {
                           }
                           saved={savedAnswer(t)}
                           onAnswer={(request, value) =>
-                            void answer(t, request, value)
+                            void guarded(() => answer(t, request, value))
                           }
                         />
+                        <p className="diagnostic">{usageLabel(t.snapshot)}</p>
                         {t.snapshot.fal.pending_submission && (
                           <div className="error">
                             Your answer was saved but execution could not
@@ -1161,13 +1365,17 @@ function App() {
                           </div>
                         )}
                       </>
+                    ) : t.acceptedId ? (
+                      <p className="status">
+                        Accepted · Refresh the existing response to recover it.
+                      </p>
                     ) : (
                       !t.error && (
                         <div className="status" role="status">
                           <span className={busy ? "pulse" : ""} />
                           {busy
                             ? "Submitting your idea…"
-                            : "Submission outcome is unknown. Retry the saved request with its original key to recover it safely."}
+                            : "Submission outcome is unknown. Check existing work before retrying with the original key."}
                         </div>
                       )
                     )}
@@ -1203,14 +1411,17 @@ function App() {
                       </p>
                     )}
                     {!busy && recoveryAction(t) && (
-                      <button className="secondary" onClick={() => recover(t)}>
+                      <button
+                        className="secondary"
+                        onClick={() => void guarded(() => recover(t))}
+                      >
                         <RotateCcw size={14} />
                         {
                           {
                             retry:
                               t.mode === "model"
                                 ? "Recover saved Model API submission"
-                                : "Retry saved request",
+                                : "Retry saved Agent request",
                             answer: "Replay saved answer",
                             refresh: "Refresh task state",
                             resume: "Resume existing task",
@@ -1218,7 +1429,7 @@ function App() {
                         }
                       </button>
                     )}
-                    {((t.snapshot && !terminal(t.snapshot)) ||
+                    {(((t.snapshot || t.acceptedId) && !terminal(t.snapshot)) ||
                       (t.mode === "model" &&
                         !retiredModelTurn(t) &&
                         t.modelTask &&
@@ -1252,7 +1463,16 @@ function App() {
           detail={connection.detail}
           protectedApi={protectedApi}
           token={token}
-          onToken={setToken}
+          onToken={(value) => {
+            if (value !== token) {
+              uploads.reset();
+              setReadyImages((list) =>
+                list.filter((r) => r.source !== "upload"),
+              );
+              setReferenceNotice("");
+            }
+            setToken(value);
+          }}
           onClose={() => setShowToken(false)}
           onSave={() => {
             if (saveSessionValue("frame.token", token)) setShowToken(false);
@@ -1281,6 +1501,11 @@ function App() {
                 setUrlOpen(false);
               }}
             >
+              {!mode && (
+                <option value="" disabled>
+                  Choose execution mode
+                </option>
+              )}
               <option value="agent">fal Agent SDK</option>
               <option value="model">fal Model APIs (explicit fallback)</option>
             </select>
@@ -1317,9 +1542,14 @@ function App() {
             </label>
           )}
           <small>
-            {mode === "model"
-              ? "Independent image requests may use credits."
-              : "The Agent selects models. Requests may use credits."}
+            {referenceCount(refs)} ·{" "}
+            {blockedMode
+              ? "Execution blocked by workspace policy. Check with the workspace owner."
+              : !mode
+                ? "Previous mode unclear. Choose a mode before sending."
+                : mode === "model"
+                  ? "1 image · Independent request, may use credits."
+                  : "Agent may run multiple models outside the six-model list and use credits."}
           </small>
         </div>
         <PromptComposer
@@ -1327,7 +1557,8 @@ function App() {
           modelEditing={modelEditing}
           prompt={prompt}
           onPrompt={setPrompt}
-          onSubmit={submit}
+          modeUnknown={!mode}
+          onSubmit={() => void guarded(submit)}
           waiting={waiting}
           busy={busy}
           uploading={uploading}
@@ -1339,25 +1570,31 @@ function App() {
             setError("");
             document.getElementById("prompt")?.focus();
           }}
-          onImageReady={(ref, ready) =>
-            setReadyImages((current) => {
-              const remaining = current.filter((item) => item !== ref);
-              return ready ? [...remaining, ref] : remaining;
-            })
-          }
+          onImageReady={(ref, ready) => {
+            if (!uploads.references.includes(ref)) return;
+            if (!ready) uploads.invalidate(ref);
+            setReadyImages((current) =>
+              ready
+                ? [...current.filter((r) => r !== ref), ref]
+                : current.filter((r) => r !== ref),
+            );
+          }}
           notice={referenceNotice}
           error={error}
           onRemove={(index) => {
             setReadyImages((current) =>
               current.filter((item) => item !== refs[index]),
             );
-            setRefs((current) => removeReference(current, index));
+            uploads.remove(refs[index]);
             setReferenceNotice("");
           }}
           onUpload={(f) => void upload(f)}
           fileInput={file}
           canSend={
+            !blockedMode &&
+            !!mode &&
             !!prompt.trim() &&
+            !referencesBlocked(refs, readyImages) &&
             !editBlocked() &&
             !waiting &&
             !uploading &&
@@ -1365,7 +1602,8 @@ function App() {
           }
           canCancel={
             !cancelling &&
-            ((!!last?.snapshot && !terminal(last.snapshot)) ||
+            ((!!(last?.snapshot || last?.acceptedId) &&
+              !terminal(last?.snapshot)) ||
               (!!last?.modelTask &&
                 !retiredModelTurn(last) &&
                 last.modelTask.status !== "COMPLETED"))

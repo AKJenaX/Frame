@@ -29,6 +29,7 @@ export type Reference = {
   // Optional browser display metadata; older saved references need no migration.
   name?: string;
   source?: "upload" | "url" | "generated";
+  sourceRequest?: number;
   url_expires_at?: string | null;
 };
 export type Turn = {

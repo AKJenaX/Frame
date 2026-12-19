@@ -10,6 +10,7 @@ import {
   savedAnswer,
   answerSummary,
   recoveryAction,
+  observationPaused,
   reconcileSnapshot,
   restoredAnswers,
   restoreHistory,
@@ -500,4 +501,56 @@ test("damaged display caches keep valid siblings and never redirect accepted IDs
   assert.equal(b.acceptedId, "resp_saved");
   assert.equal(b.snapshot, undefined);
   assert.equal(recoveryAction(b), "refresh");
+});
+
+test("paused observation keeps recovery on an existing task", () => {
+  const agent: Turn = { ...turn(), snapshot: snapshot() };
+  assert.equal(observationPaused(agent), true);
+  assert.equal(recoveryAction(agent), "resume");
+  assert.equal(observationPaused({ ...agent, cancelRequested: true }), false);
+  assert.equal(
+    observationPaused({
+      ...agent,
+      snapshot: { ...agent.snapshot!, status: "completed" },
+    }),
+    false,
+  );
+  assert.equal(
+    observationPaused({
+      ...agent,
+      snapshot: {
+        ...agent.snapshot!,
+        fal: { ...agent.snapshot!.fal, phase: "waiting_for_input" },
+      },
+    }),
+    false,
+  );
+  assert.equal(
+    observationPaused({ ...turn(), acceptedId: agent.snapshot!.id }),
+    false,
+  );
+  const model: Turn = {
+    ...turn(),
+    mode: "model",
+    modelTask: {
+      id: "known",
+      kind: "image",
+      model: "fal-ai/flux/schnell",
+      mode: "model",
+      status: "IN_QUEUE",
+      logs: [],
+      artifacts: [],
+    },
+  };
+  assert.equal(observationPaused(model), true);
+  assert.deepEqual(modelSubmission(model), {
+    path: "/models/tasks/image/known",
+  });
+  assert.equal(
+    observationPaused({
+      ...model,
+      modelTask: { ...model.modelTask!, status: "COMPLETED" },
+    }),
+    false,
+  );
 });

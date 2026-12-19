@@ -251,10 +251,14 @@
   font-size: 15px;
   line-height: 1.6;
 }
-.brief-heading button {
+.brief-actions {
   grid-column: 3;
   grid-row: 1;
   align-self: start;
+  display: flex;
+  gap: 4px;
+}
+.brief-actions button {
   display: grid;
   place-items: center;
   background: #ffffff08;
@@ -262,6 +266,15 @@
   width: 34px;
   height: 34px;
   border-radius: 9px;
+}
+.brief-actions .reuse-brief {
+  width: auto;
+  padding-inline: 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.brief-actions .reuse-brief[aria-disabled="true"] {
+  color: var(--quiet);
 }
 .brief-heading button:hover {
   background: #ffffff10;
@@ -788,9 +801,10 @@ body:has(:is(.print-view, .choice-sheet)[open]) {
     padding: 4px 0 12px;
     margin: 20px 0 14px;
   }
-  .brief-heading button {
+  .brief-actions {
     grid-column: 2;
-
+  }
+  .brief-actions button {
     width: 44px;
   }
   .brief-text {

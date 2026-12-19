@@ -29,6 +29,7 @@ import {
   savedAnswer,
   answerSummary,
   recoveryAction,
+  observationPaused,
   retiredModelTurn,
   reconcileSnapshot,
   staleSnapshot,
@@ -156,6 +157,23 @@ function failurePatch(error: unknown): Partial<Turn> {
         : "Request failed. Recover the saved task before starting another.",
     diagnostic: error instanceof ApiError ? error.diagnostic : undefined,
   };
+}
+
+function ObservationTime() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const start = performance.now();
+    const timer = window.setInterval(() => {
+      setSeconds(Math.floor((performance.now() - start) / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <p className="diagnostic">
+      Time observed in Frame during this check: {Math.floor(seconds / 60)}m{" "}
+      {seconds % 60}s
+    </p>
+  );
 }
 
 function App() {
@@ -711,6 +729,35 @@ function App() {
     document.getElementById("prompt")?.focus();
   }
 
+  const reuseBlockedReason =
+    busy || uploading || cancelling || waiting || unresolved(last)
+      ? "Finish or recover the current task before reusing a prompt."
+      : prompt.trim() || refs.length || starter || refining || url
+        ? "Clear the current draft and references before reusing a prompt."
+        : undefined;
+
+  function reuseBrief(turn: Turn) {
+    if (reuseBlockedReason || busyRef.current) return;
+    resetAttachments();
+    const original = selection(turn);
+    if (original) {
+      setMode(original.mode);
+      if (original.mode === "model") setModelKind(original.kind);
+    }
+    setPrompt(turn.prompt);
+    uploads.restoreDraft(turn.references);
+    setReferenceNotice(
+      "Prompt loaded. Review the draft and any references before sending.",
+    );
+    setRefining(
+      turn.references.some(
+        (ref) => ref.source === "generated" && ref.mime.startsWith("image/"),
+      ),
+    );
+    setError("");
+    document.getElementById("prompt")?.focus();
+  }
+
   async function submit() {
     if (
       refs.length !== uploads.references.length ||
@@ -971,15 +1018,17 @@ function App() {
       return false;
     }
   }
-  const reuseGenerated: UseReference = (media, name) => {
-    if (busyRef.current || uploading || waiting || unresolved(last)) return;
-    try {
-      if (attachReference(generatedReference(media, name)))
-        document.getElementById("prompt")?.focus();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
+  const reuseGenerated =
+    (request: number): UseReference =>
+    (media, name) => {
+      if (busyRef.current || uploading || waiting || unresolved(last)) return;
+      try {
+        if (attachReference(generatedReference(media, name, request)))
+          document.getElementById("prompt")?.focus();
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    };
   async function upload(f: File) {
     if (textToImage || busyRef.current) return;
     setError("");
@@ -1018,12 +1067,31 @@ function App() {
   }
   const [collapsed, setCollapsed] = useState(true);
   const menu = useRef<HTMLButtonElement>(null);
+  const drawer = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!mobile || showToken) return;
     const toggle = menu.current;
-    document.querySelector<HTMLElement>(".close-drawer")?.focus();
+    drawer.current?.querySelector<HTMLElement>(".close-drawer")?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobile(false);
+      if (event.defaultPrevented) return;
+      if (event.key === "Escape") {
+        setMobile(false);
+        return;
+      }
+      if (event.key !== "Tab" || !drawer.current) return;
+      const controls = Array.from(
+        drawer.current.querySelectorAll<HTMLElement>("a[href], button:enabled"),
+      ).filter((el) => el.getClientRects().length > 0);
+      const target = event.shiftKey ? controls.at(-1) : controls[0];
+      const edge = event.shiftKey ? controls[0] : controls.at(-1);
+      if (
+        target &&
+        (document.activeElement === edge ||
+          !drawer.current.contains(document.activeElement))
+      ) {
+        event.preventDefault();
+        target.focus();
+      }
     };
     const desktop = matchMedia("(min-width: 761px)");
     const close = () => setMobile(false);
@@ -1041,6 +1109,9 @@ function App() {
       <StudioHints />
       <aside
         id="studio-sidebar"
+        ref={drawer}
+        role={mobile ? "dialog" : undefined}
+        aria-modal={mobile && !showToken ? true : undefined}
         aria-label="Workspace navigation"
         className={mobile ? "sidebar open" : "sidebar"}
       >
@@ -1200,6 +1271,7 @@ function App() {
       {mobile && (
         <button
           className="sidebar-scrim"
+          tabIndex={-1}
           aria-label="Close navigation"
           onClick={() => setMobile(false)}
         />
@@ -1357,7 +1429,12 @@ function App() {
               ) : (
                 chat?.turns.map((t, index) => (
                   <React.Fragment key={t.id}>
-                    <CreativeBrief prompt={t.prompt} number={index + 1}>
+                    <CreativeBrief
+                      prompt={t.prompt}
+                      number={index + 1}
+                      onReuse={() => reuseBrief(t)}
+                      reuseDisabledReason={reuseBlockedReason}
+                    >
                       <ReferenceAttachments references={t.references} />
                     </CreativeBrief>
                     <div className="assistant-heading">
@@ -1421,7 +1498,7 @@ function App() {
                               metricTurn={{ id: t.id, mode: t.mode }}
                               artifacts={t.modelTask.artifacts}
                               prompt={t.prompt}
-                              onUseReference={reuseGenerated}
+                              onUseReference={reuseGenerated(index + 1)}
                               reuseDisabledReason={
                                 busy || uploading || unresolved(last)
                                   ? "Finish or recover the current task first."
@@ -1481,7 +1558,7 @@ function App() {
                           snapshot={t.snapshot}
                           observing={t === observedTurn}
                           prompt={t.prompt}
-                          onUseReference={reuseGenerated}
+                          onUseReference={reuseGenerated(index + 1)}
                           reuseDisabledReason={
                             refs.length >= 4
                               ? "Use up to 4 references. Remove one before reusing another result."
@@ -1534,6 +1611,20 @@ function App() {
                             : "Submission outcome is unknown. Check existing work before retrying with the original key."}
                         </div>
                       )
+                    )}
+                    {t === observedTurn && observationPaused(t) && (
+                      <ObservationTime />
+                    )}
+                    {t === last && (
+                      <div role="status" className="observation-notice">
+                        {!busy && !cancelling && observationPaused(t) && (
+                          <p className="composer-hint">
+                            Frame is not currently checking this task. It may
+                            still be running. Use the recovery control below to
+                            check the existing task.
+                          </p>
+                        )}
+                      </div>
                     )}
                     {t.error && (
                       <div className="error" role="alert">
@@ -1769,6 +1860,7 @@ function App() {
             if (attachReference({ url, mime, source: "url" })) {
               setUrl("");
               setUrlOpen(false);
+              return true;
             }
           }}
         />

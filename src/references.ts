@@ -30,6 +30,14 @@ export function referenceLabel(reference: Reference): string {
 }
 
 export function referenceSource(reference: Reference) {
+  const request = reference.sourceRequest;
+  if (
+    reference.source === "generated" &&
+    typeof request === "number" &&
+    Number.isSafeInteger(request) &&
+    request > 0
+  )
+    return "Result from request " + request;
   return reference.source === "upload"
     ? "Uploaded reference"
     : reference.source === "generated"
@@ -94,6 +102,7 @@ export function removeReference(current: Reference[], index: number) {
 export function generatedReference(
   file: { url: string; mime_type: string; url_expires_at?: string | null },
   name: string,
+  sourceRequest?: number,
 ): Reference {
   if (!supportedReferenceMime(file.mime_type))
     throw new Error("This generated format cannot be used as a reference.");
@@ -104,6 +113,7 @@ export function generatedReference(
     mime: file.mime_type,
     name,
     source: "generated",
+    sourceRequest,
     url_expires_at: file.url_expires_at,
   };
 }

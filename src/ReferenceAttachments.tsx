@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Film, Image, X } from "lucide-react";
 import type { Reference } from "./types";
 import {
@@ -106,19 +106,23 @@ function ReferenceCard({
 
 export function ReferenceAttachments({
   references,
+  onLastRemove,
   onRemove,
   onImageReady,
   disabled,
 }: {
   references: Reference[];
+  onLastRemove?: () => void;
   onImageReady?: (ref: Reference, ready: boolean) => void;
   onRemove?: (index: number) => void;
   disabled?: boolean;
 }) {
+  const list = useRef<HTMLUListElement>(null);
   if (!references.length) return null;
   return (
     <ul
       className="reference-attachments"
+      ref={list}
       aria-label={onRemove ? "Attached references" : "Submitted references"}
     >
       {references.map((reference, index) => (
@@ -126,7 +130,16 @@ export function ReferenceAttachments({
           key={reference.localId ?? `legacy-${index}`}
           reference={reference}
           index={index}
-          onRemove={onRemove}
+          onRemove={
+            onRemove &&
+            ((index) => {
+              const buttons = list.current?.querySelectorAll("li > button");
+              const next = buttons?.[index + 1] ?? buttons?.[index - 1];
+              if (next instanceof HTMLElement) next.focus();
+              else onLastRemove?.();
+              onRemove(index);
+            })
+          }
           onImageReady={onImageReady}
           disabled={disabled}
         />

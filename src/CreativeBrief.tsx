@@ -5,10 +5,14 @@ export function CreativeBrief({
   prompt,
   number,
   children,
+  onReuse,
+  reuseDisabledReason,
 }: {
   number?: number;
   prompt: string;
   children?: ReactNode;
+  onReuse?: () => void;
+  reuseDisabledReason?: string;
 }) {
   const [feedback, setFeedback] = useState("");
   useEffect(() => {
@@ -36,14 +40,32 @@ export function CreativeBrief({
           Your prompt
         </strong>
         <span role="status">{feedback}</span>
-        <button
-          type="button"
-          aria-label="Copy prompt"
-          data-hint="Copy prompt"
-          onClick={copy}
-        >
-          {feedback === "Copied" ? <Check size={15} /> : <Copy size={15} />}
-        </button>
+        <div className="brief-actions">
+          {onReuse && (
+            <button
+              type="button"
+              className="reuse-brief"
+              aria-disabled={!!reuseDisabledReason}
+              onClick={() => {
+                if (reuseDisabledReason) setFeedback(reuseDisabledReason);
+                else {
+                  setFeedback("");
+                  onReuse();
+                }
+              }}
+            >
+              Reuse prompt
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label="Copy prompt"
+            data-hint="Copy prompt"
+            onClick={copy}
+          >
+            {feedback === "Copied" ? <Check size={15} /> : <Copy size={15} />}
+          </button>
+        </div>
       </div>
       <div className="brief-text">{prompt}</div>
       {children}

@@ -40,16 +40,27 @@ type Props = {
   onUrl: (value: string) => void;
   mime: Reference["mime"];
   onMime: (value: Reference["mime"]) => void;
-  onAttachUrl: () => void;
+  onAttachUrl: () => boolean | void;
   modeUnknown?: boolean;
   modelLabel?: string;
   modelEditing?: boolean;
 };
 
+function focusLinkField(field: HTMLInputElement | null) {
+  field?.focus();
+}
+
+function focusPromptOrLink() {
+  const prompt = document.getElementById("prompt");
+  if (prompt instanceof HTMLTextAreaElement && !prompt.disabled) prompt.focus();
+  else document.getElementById("reference-link-trigger")?.focus();
+}
+
 /** Controlled presentation; App retains command persistence and network actions. */
 export function PromptComposer(props: Props) {
   const { busy, waiting, uploading, references } = props;
   const textToImage = !!props.modelLabel && !props.modelEditing;
+  const linkOpen = props.urlOpen && !textToImage;
   const imageTypes = "image/jpeg,image/png,image/webp";
   const refining = props.refining;
   const needsEditor = textToImage && (refining || references.length > 0);
@@ -136,6 +147,7 @@ export function PromptComposer(props: Props) {
           references={references}
           disabled={busy}
           onRemove={props.onRemove}
+          onLastRemove={focusPromptOrLink}
           onImageReady={props.onImageReady}
         />
         {props.notice && (
@@ -169,6 +181,7 @@ export function PromptComposer(props: Props) {
                 type="button"
                 className="icon-button"
                 aria-label="Attach media URL"
+                id="reference-link-trigger"
                 data-hint="Attach an HTTPS link without uploading"
                 aria-expanded={props.urlOpen}
                 disabled={textToImage || busy || references.length >= 4}
@@ -226,12 +239,18 @@ export function PromptComposer(props: Props) {
             event.target.value = "";
           }}
         />
-        {props.urlOpen && !textToImage && (
+        {linkOpen && (
           <form
             className="url-form"
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || event.defaultPrevented) return;
+              event.preventDefault();
+              props.onToggleUrl();
+              document.getElementById("reference-link-trigger")?.focus();
+            }}
             onSubmit={(event) => {
               event.preventDefault();
-              props.onAttachUrl();
+              if (props.onAttachUrl()) focusPromptOrLink();
             }}
           >
             <label className="sr-only" htmlFor="reference-url">
@@ -239,6 +258,7 @@ export function PromptComposer(props: Props) {
             </label>
             <input
               id="reference-url"
+              ref={focusLinkField}
               type="url"
               required
               aria-describedby="link-explainer"

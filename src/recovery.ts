@@ -84,6 +84,18 @@ export function retiredModelTurn(t: Turn) {
     (t.modelKind === "video" || t.modelTask?.kind === "video")
   );
 }
+export function observationPaused(t: Turn) {
+  if (t.cancelRequested || t.blocked || t.savedAnswer) return false;
+  if (t.mode === "model")
+    return (
+      !!t.modelTask &&
+      !retiredModelTurn(t) &&
+      !t.modelTask.cancelRequested &&
+      t.modelTask.status !== "COMPLETED"
+    );
+  return active(t.snapshot) && !t.snapshot?.pending.length;
+}
+
 export function recoveryAction(
   t: Turn,
   agentAllowed = true,

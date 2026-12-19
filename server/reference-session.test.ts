@@ -562,3 +562,40 @@ test("failed media refresh preserves earlier artifacts and request recovery iden
   assert.deepEqual(orderedOutput(updated.snapshot!), [artifact]);
   assert.equal(recoveryAction(updated), undefined);
 });
+
+test("reusing saved references keeps provenance and expiry and performs no upload", () => {
+  const { session, calls, checks } = fixture();
+  const source = generatedReference(
+    {
+      url: "https://example.invalid/frame.png",
+      mime_type: "image/png",
+      url_expires_at: "2030-01-01T00:00:00Z",
+    },
+    "Image A",
+    2,
+  );
+  const other: Reference = {
+    url: "https://example.invalid/second.png",
+    mime: "image/png",
+    source: "upload",
+    name: "Original photo",
+  };
+  const original = [source, other];
+  session.restoreDraft(original);
+  const [restored] = session.references;
+  assert.deepEqual(
+    referenceInputs(session.references),
+    referenceInputs(original),
+  );
+  assert.match(html(session.references), /Result from request 2/);
+  assert.match(html(session.references), /Original photo/);
+  assert.match(
+    referenceIssue(restored, Date.parse("2031-01-01")) ?? "",
+    /expired/i,
+  );
+  assert.equal(calls(), 0);
+  assert.equal(checks(), 0);
+  session.remove(restored);
+  assert.equal(session.references.length, 1);
+  assert.equal(original.length, 2);
+});

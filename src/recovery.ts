@@ -1,6 +1,12 @@
 import type { AnswerCommand, Conversation, Snapshot, Turn } from "./types";
 import { isModelKind } from "../server/model-contract";
-import { preserveDisplay, unchangedPayload } from "./output";
+import {
+  cleanRecords,
+  cleanSnapshot,
+  safeArtifact,
+  preserveDisplay,
+  unchangedPayload,
+} from "./output";
 
 export const STORE = "frame.conversations.v1";
 export const terminal = (s?: Snapshot) =>
@@ -262,6 +268,8 @@ export function restoreHistory(
               ) &&
               (!t.snapshot ||
                 (typeof t.snapshot.id === "string" &&
+                  !!t.snapshot.id.trim() &&
+                  (!t.acceptedId || t.snapshot.id === t.acceptedId) &&
                   typeof t.snapshot.status === "string" &&
                   t.snapshot.fal &&
                   typeof t.snapshot.fal.sequence_number === "number" &&
@@ -278,7 +286,37 @@ export function restoreHistory(
                   Array.isArray(t.modelTask.logs) &&
                   t.modelTask.logs.every((log) => typeof log === "string") &&
                   Array.isArray(t.modelTask.artifacts)));
+
             if (!valid) return recoverDamagedTurn(t, index);
+            const warning =
+              "Some saved details were damaged. Refresh the existing task to recover its current state.";
+            const originalPending = t.snapshot?.pending;
+            if (t.modelTask) {
+              const artifacts = cleanRecords(
+                t.modelTask.artifacts,
+                safeArtifact,
+              );
+              t = {
+                ...t,
+                mode: "model",
+                modelKind: t.modelTask.kind,
+                modelTask: { ...t.modelTask, artifacts },
+                error:
+                  artifacts === t.modelTask.artifacts
+                    ? t.error
+                    : t.error || warning,
+              };
+            } else if (t.snapshot) {
+              const snapshot = cleanSnapshot(t.snapshot);
+              t = {
+                ...t,
+                mode: "agent",
+                snapshot,
+                error: snapshot === t.snapshot ? t.error : t.error || warning,
+              };
+            } else if (t.acceptedId) {
+              t = { ...t, mode: "agent" };
+            }
             // A legacy reference may have lost its local file. Keep accepted
             // task identity and the frozen command intact, without reattaching.
             if (
@@ -300,14 +338,13 @@ export function restoreHistory(
                 ),
               };
             }
-            if (!t.mode && t.modelTask && !t.snapshot)
-              t = { ...t, mode: "model", modelKind: t.modelTask.kind };
             if (t.savedAnswer || !t.snapshot || !legacy) return t;
             const ids = [
-              ...t.snapshot.pending.flatMap((q) =>
+              ...(originalPending ?? []).flatMap((q) =>
                 typeof q?.id === "string" ? [q.id] : [],
               ),
-              ...(t.snapshot.fal.pending_submission
+              ...(typeof t.snapshot.fal.pending_submission?.input_request_id ===
+              "string"
                 ? [t.snapshot.fal.pending_submission.input_request_id]
                 : []),
             ];

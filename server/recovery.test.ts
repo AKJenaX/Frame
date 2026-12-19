@@ -1,3 +1,6 @@
+import { orderedOutput } from "../src/output.js";
+import { historyPreview } from "../src/HistoryPreview.js";
+import { taskPath, modelSubmission } from "../src/model.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -321,4 +324,180 @@ test("unavailable legacy session storage preserves current history and saved com
   );
   assert.equal(restored[0].turns[0].requestBody, "exact original body");
   assert.equal(restored[0].turns[0].key, original.key);
+});
+
+function restoreNested(...turns: unknown[]) {
+  return restoreHistory(
+    JSON.stringify([{ id: "history", title: "Saved", updated: 1, turns }]),
+  )[0].turns;
+}
+const artwork = {
+  id: "art",
+  type: "fal.artifact",
+  kind: "media",
+  revision: 1,
+  files: [
+    null,
+    { url: "https://example.com/broken", mime_type: {} },
+    {
+      role: "output",
+      url: "https://example.com/ok.png",
+      mime_type: "image/png",
+    },
+  ],
+};
+test("malformed nested Agent output keeps valid text, files, and the existing response", () => {
+  const damaged = {
+    ...snapshot(),
+    output: [
+      null,
+      {},
+      { type: "fal.operation", id: "bad", artifact_ids: null },
+      {
+        type: "message",
+        id: "m",
+        content: [
+          null,
+          { type: "output_text", text: {} },
+          { type: "output_text", text: "Still here" },
+        ],
+      },
+    ],
+    artifacts: [null, { ...artwork, files: {} }, artwork],
+    displayOutput: [null],
+    displayArtifacts: [null],
+    mediaWarnings: [null],
+  };
+  const original = { ...turn(), snapshot: damaged, acceptedId: damaged.id };
+  const [restored] = restoreNested(original);
+  assert.equal(restored.snapshot?.id, damaged.id);
+  assert.equal(restored.acceptedId, damaged.id);
+  assert.equal(taskPath(restored), "/responses/resp_original");
+  assert.ok(["refresh", "resume"].includes(recoveryAction(restored)!));
+  for (const state of [damaged as unknown as Snapshot, restored.snapshot!]) {
+    const items = orderedOutput(state);
+    assert.deepEqual(
+      items.map((i) => i.id),
+      ["m", "art"],
+    );
+    assert.deepEqual(items[0].type === "message" && items[0].content, [
+      { type: "output_text", text: "Still here" },
+    ]);
+    assert.equal(
+      historyPreview({
+        id: "c",
+        title: "t",
+        updated: 1,
+        turns: [{ ...turn(), snapshot: state }],
+      }),
+      "https://example.com/ok.png",
+    );
+  }
+});
+test("damaged waiting inputs offer refresh without rendering invalid decisions", () => {
+  const base = {
+    type: "fal.input_request",
+    status: "pending",
+    prompt: "Which?",
+    id: "q",
+  };
+  const broken = [
+    null,
+    {
+      ...base,
+      kind: "approval",
+      target: { item_id: "op", revision: 1 },
+      accepted_answers: [{}],
+    },
+    { ...base, kind: "approval", target: null, accepted_answers: ["approve"] },
+    { ...base, kind: "clarification", questions: [null] },
+    {
+      ...base,
+      kind: "clarification",
+      questions: [
+        {
+          id: "a",
+          text: "?",
+          allow_text: true,
+          multiple: false,
+          options: [null],
+        },
+      ],
+    },
+  ];
+  const s = snapshot();
+  const [restored] = restoreNested({
+    ...turn(),
+    snapshot: {
+      ...s,
+      fal: { ...s.fal, phase: "waiting_for_input" },
+      output: broken,
+      pending: broken,
+    },
+  });
+  assert.deepEqual(restored.snapshot?.pending, []);
+  assert.deepEqual(orderedOutput(restored.snapshot!), []);
+  assert.equal(recoveryAction(restored), "refresh");
+  assert.equal(taskPath(restored), "/responses/resp_original");
+});
+test("corrupt Model media retains its task and never builds a new submission", () => {
+  const modelTask = {
+    id: "queued-id",
+    kind: "image",
+    model: "fal-ai/flux/schnell",
+    status: "COMPLETED",
+    logs: [],
+    artifacts: [artwork, { ...artwork, files: 42 }, null],
+  };
+  const [restored] = restoreNested({ ...turn(), mode: "model", modelTask });
+  assert.equal(restored.modelTask?.artifacts[0].files?.length, 1);
+  assert.equal(taskPath(restored), "/models/tasks/image/queued-id");
+  assert.equal(recoveryAction(restored), "refresh");
+  assert.deepEqual(modelSubmission(restored), { path: taskPath(restored) });
+  assert.equal(
+    historyPreview({
+      id: "c",
+      title: "t",
+      updated: 1,
+      turns: [
+        { ...restored, modelTask: modelTask as unknown as Turn["modelTask"] },
+      ],
+    }),
+    "https://example.com/ok.png",
+  );
+});
+
+test("damaged display caches keep valid siblings and never redirect accepted IDs", () => {
+  const approval = {
+    id: "approve",
+    type: "fal.input_request",
+    kind: "approval",
+    status: "pending",
+    prompt: "Proceed?",
+    target: { item_id: "op", revision: 1 },
+    accepted_answers: ["approve"],
+  };
+  const s = {
+    ...snapshot(),
+    displayArtifacts: [null, artwork],
+    pending: [null, approval],
+    displayOutput: [null, approval],
+  };
+  const [a, b] = restoreNested(
+    { ...turn(), snapshot: s },
+    {
+      ...turn(),
+      id: "another",
+      acceptedId: "resp_saved",
+      snapshot: { ...s, id: "" },
+    },
+  );
+  assert.deepEqual(a.snapshot?.pending, [approval]);
+  assert.deepEqual(
+    orderedOutput(a.snapshot!).map((item) => item.id),
+    ["approve", "art"],
+  );
+  assert.equal(b.acceptedId, "resp_saved");
+  assert.equal(b.snapshot, undefined);
+  assert.equal(recoveryAction(b), "refresh");
 });

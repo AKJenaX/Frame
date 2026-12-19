@@ -1,31 +1,22 @@
-# Final submission checklist
+# Frame — Submission checklist
 
-## Prepared locally
+## Local review
 
-- [x] Agent SDK remains primary and pinned to 1.11.0-alpha.4.
-- [x] Model API fallback stays explicit and separately labelled.
-- [x] Source, tests, lockfile, setup instructions and empty environment template included.
-- [x] README and one-page write-up state V1 and prioritised V2.
-- [x] Validation distinguishes automated, synthetic, live-unverified and externally blocked work.
-- [x] Demo script and honest submission email draft prepared.
-- [x] No paid credits purchased, real fal requests made in this phase, keys changed, or commits/pushes performed.
+- [x] Review V7 recovery for malformed history and accepted task IDs.
+- [x] Pass focused and full tests, both TypeScript checks and production build.
+- [x] Document setup, Version 1 scope and ranked Version 2 priorities.
+- [x] Separate historical FLUX success and two rejected attempts from current V7 evidence.
 
-See VALIDATION.md for actual test/build, archive and clean-setup verification results.
+## Pending handoff
 
-## User actions before emailing
+- [ ] Review the working tree and approve the exact revision for publication.
+- [ ] Check desktop and mobile with the [local sample](DEMO.md). Capture genuine V7 screenshots for README.
+- [ ] Verify reviewer access to the repository and write-up at the approved revision.
+- [ ] Review the [email draft](SUBMISSION.md), add sender details and send only after approval.
 
-- [ ] Extract frame-studio.zip and review the source and limitations.
-- [ ] Create/publish the source repository yourself; never include .env, node_modules, work fixtures or generated outputs.
-- [ ] Open the repository in a signed-out/private browser and confirm reviewers can access it.
-- [ ] Put the actual repository URL and your name in SUBMISSION.md; remove unused optional placeholders.
-- [ ] State clearly that the live Agent SDK acceptance criterion remains blocked/unverified without paid credits.
-- [ ] If desired, record the 3–5 minute demo using DEMO.md; label samples/synthetic fixtures.
-- [ ] Check the five-day deadline from the original assignment email; its receipt date is not available here.
-- [ ] Email the repository and write-up link to careers@email.gostudio.ai. Add demo/live links only if they actually exist.
+## Live evidence still open
 
-## Unmet live gate
+- [ ] Resolve strict Agent routing before testing under a mandatory six-model restriction. Direct Model API enforcement applies only to direct requests.
+- [ ] Keep current-release editing, video, provider uploads, queue execution, cancellation and billing marked unverified unless separately evidenced. Video is outside the approved six models.
 
-- [ ] A real Agent SDK image/video and iterative edit successfully returned and displayed.
-- [ ] Provider uploads, questions/approvals, billing, idempotency and remote cancellation verified.
-
-These remain blocked/unverified. Do not check them off based on tests, a Model API result or the browser's free allowances. If reviewers require strict live acceptance before review, request their guidance while disclosing the blocker. Nothing has been emailed or published automatically.
+See [validation](VALIDATION.md) for the full evidence boundary. No live test is part of this checklist run.

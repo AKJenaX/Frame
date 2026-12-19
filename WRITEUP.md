@@ -1,33 +1,29 @@
-# Frame — Product Engineering write-up
+# Frame — Product engineering write-up
 
-**Version 1:** A conversational image/video studio built on the fal Agent SDK: ordered responses, visible operations, questions/approvals, references, result cards, local history and conservative recovery. An explicitly selected Model API fallback offers independent image generation and editing. V1 is implemented and synthetically tested; live generation remains unverified.
+## The creative workflow
 
-**Version 2, prioritised:** (1) Durable recovery/history — resume after browser/process loss. (2) Budgets and rate limits — control spend. (3) Individual accounts — private cross-device access. (4) Searchable durable media — retain valuable results. (5) Creative recipes — repeat good directions quickly.
+A designer exploring a campaign needs to keep the brief, references and results together. Frame lets them start in plain language, compare outputs in context and refine a specific image. Each result stays beside the request that produced it.
 
-## User problem, concept and audience
+## Version 1
 
-Independent creators and small marketing teams often know the scene or mood they want before knowing the right model or settings. Frame makes the brief the starting point: describe a goal, see understandable activity, answer a question when necessary and react to media in the conversation. References and follow-up instructions support iteration without rebuilding the creative brief.
+The primary experience uses the fal Agent SDK. The thread shows streamed text, operations, clarification questions, approvals and media in sequence. Image cards support inspection and reuse. Video results have playable previews. Users can supply up to four references, including supported local files and HTTPS links. Selecting a file can start a provider upload before Send.
 
-## Features and prioritisation
+Direct Model API mode is an explicit choice for predictable model selection. Its four text-to-image and two editing endpoints enforce the six-model contract. Each request is independent. Agent errors never trigger automatic fallback.
 
-The composer, three editable starters and visible output take priority over configuration. Agent mode lets fal choose the model. Reference previews retain filenames/source identity, and generated media can populate a later brief without submitting it. Image cards and video controls remain beside their original instructions. Questions and approvals give the user control over uncertain choices.
+## Engineering decisions
 
-History and recovery received priority over accounts, audio/3D, timelines and saved skills. Network loss around billable work is consequential: a reassuring spinner must not hide an uncertain submission or cause duplicate work. The Model fallback is a transparent compatibility path, not evidence that the assignment's required Agent flow succeeded.
+React and TypeScript handle the studio. Express keeps credentials server-side and streams snapshots. The client reconciles output by ID so partial progress survives updates. A completed response can include failed operations, and an image link can still fail to load. Frame presents those outcomes separately.
 
-## Architecture and engineering challenges
+A lost connection can leave paid work running. Frame saves the original command before dispatch, then recovers accepted requests by ID. It skips damaged presentation data without losing valid task identities. Browser-local history keeps setup simple, but clearing storage loses history. Process-local Model receipts cannot survive a server restart.
 
-React/TypeScript owns browser-local conversations. A same-origin Express API validates requests and holds server-only credentials. The pinned alpha SDK provides Agent creation, snapshots, answers, cancellation and artifacts. A separate queue service handles allowlisted Model endpoints; the UI records each turn's origin.
+## Evidence and limits
 
-Agent streams contain snapshots rather than text deltas, so stable IDs reconcile updates without duplicate output. Derived SDK getters must be copied explicitly into the browser response. Exact Agent request/answer bodies and idempotency keys persist before dispatch. Model recovery uses known IDs or GET-only process receipts after dispatch; it never assumes provider idempotency. Cancellation and disconnecting observation are separate operations.
+One historical controlled Agent run displayed a real FLUX Schnell image. Two out-of-list attempts were rejected in that response. Strict Agent routing remains unresolved. V7 has local test coverage and incomplete live validation. See [validation](VALIDATION.md) for the outstanding checks.
 
-Error transparency was another challenge. HTTP 403 can reflect permissions or an account lock, so fixed messages now distinguish authentication, access, credit rejection and recognizable billing evidence while preserving safe status/stage diagnostics. Raw upstream bodies and credentials are not exposed.
+## Version 2 priorities
 
-## Trade-offs and learning
-
-Browser history and process-local Model receipts keep infrastructure small, but do not provide durable, multi-device recovery. Signature checks improve upload validation without pretending to decode or scan all media. CSS depth and reduced motion preserve the existing studio design without a 3D runtime. Text-to-image prompts run independently. Image editing uses explicit image references.
-
-I learned that transport success, queue completion, media availability and account eligibility are separate acceptance gates. Passing synthetic tests cannot prove any live provider behavior.
-
-## Honest validation boundary
-
-The owner reports fal Support confirmed that Agent SDK access is unavailable on free plans, the minimum credit purchase is $10, browser free allowances cannot be used through the SDK, and the existing key should work after funding. No paid credits were purchased. Automated tests, TypeScript, production builds and synthetic browser checks are documented in VALIDATION.md. Live generation, edits, provider uploads and remote cancellation remain unverified; the assignment's live Agent criterion remains blocked.
+1. Durable recovery and server history to survive restarts and browser loss.
+2. Budgets, spend summaries and rate limits to control costs.
+3. Individual accounts to isolate private work across devices.
+4. Searchable, durable media storage to retain results after links expire.
+5. Reusable creative recipes to repeat successful workflows.

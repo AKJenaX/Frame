@@ -1,27 +1,21 @@
-# Submission email draft — fill before sending
+# Frame — Submission draft
 
-**To:** careers@email.gostudio.ai  
-**Subject:** Product Engineering Intern Assignment — Frame — [Your name]
+**Unsent.** Verify reviewer access and update these links to the approved revision before sending. Local stabilization changes are pending publication.
 
-Hi GoStudio team,
+**To** careers@email.gostudio.ai
 
-Here is Frame, my TypeScript creative-agent assignment.
+**Subject** Product Engineering Intern assignment — Frame
 
-- Repository: [add reviewer-accessible repository URL]
-- One-page write-up: [repository link to WRITEUP.md]
-- Validation and limitations: [repository link to VALIDATION.md]
-- Demo (optional): [add actual recording URL, or remove]
-- Live link (optional): [add actual URL/access instructions, or remove]
+Hello GoStudio team,
 
-V1 includes the fal Agent SDK conversation flow, ordered updates, references, questions/approvals, media cards, local history and recovery. A separately labelled, explicitly selected Model API fallback is also implemented.
+Frame is a conversational creative studio for exploring image ideas, attaching references and refining results. The primary workflow uses the fal Agent SDK. A separate direct Model API mode enforces the six approved image endpoints.
 
-The source has passed the automated tests and production build recorded in VALIDATION.md. I have not verified successful live generation. fal Support advised that SDK access is unavailable on free plans, requires a minimum $10 credit purchase, and cannot use the browser's free allowances. No paid credits were purchased, so the assignment's live Agent generation criterion remains blocked. The fallback does not establish Agent SDK success.
+- [Repository](https://github.com/AKJenaX/Frame/tree/frame/studio-v7)
+- [One-page product write-up](https://github.com/AKJenaX/Frame/blob/frame/studio-v7/WRITEUP.md)
+- [Validation and limitations](https://github.com/AKJenaX/Frame/blob/frame/studio-v7/VALIDATION.md)
 
-The README and write-up explain the architecture, prioritisation, trade-offs and V2 roadmap. I can walk through the implementation and its verification limits.
+One earlier controlled Agent response produced and displayed a real FLUX Schnell image. Two out-of-list attempts were rejected in that same response. Strict Agent routing remains unresolved. V7 has passed local checks and still requires live verification. The included sample is illustrative and can be explored without a provider key.
 
-Thanks,  
+Thank you for reviewing Frame.
+
 [Your name]
-
----
-
-Before sending: replace all placeholders, confirm repository access without an approval request, and check the original five-day deadline. No email, repository publication or deployment has been performed by this project.

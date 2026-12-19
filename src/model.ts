@@ -67,6 +67,9 @@ export function taskPath(turn: Turn): string {
 export function modelSubmission(turn: Turn): { path: string; body?: string } {
   if (turn.mode !== "model")
     throw new Error("Agent requests must use the Agent SDK route.");
+  if (turn.modelTask) return { path: taskPath(turn) };
+  if (turn.acceptedId || turn.snapshot)
+    throw new Error("Recover the existing task by ID.");
   if (turn.modelSubmissionRejected)
     throw new Error(
       "Edit the rejected request and send it as a new submission.",

@@ -221,7 +221,188 @@ export function preserveDisplay(
   };
 }
 
+// Storage is untrusted. Validate the fields consumed by rendering and reconciliation.
+// Leave valid records intact so recovery never reconstructs a provider command.
+function id(value: unknown) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+function optionalText(value: unknown) {
+  return value == null || typeof value === "string";
+}
+export function safeArtifact(a: AgentArtifact) {
+  if (
+    !id(a?.id) ||
+    a.type !== "fal.artifact" ||
+    !["media", "file", "data", "composition"].includes(a.kind) ||
+    !optionalText(a.produced_by)
+  )
+    return;
+  if (a.files === undefined) return a;
+  if (!Array.isArray(a.files)) return;
+  const files = a.files.filter(
+    (f) =>
+      id(f?.role) &&
+      id(f.mime_type) &&
+      id(f.url) &&
+      optionalText(f.url_expires_at),
+  );
+  return files.length === a.files.length ? a : { ...a, files };
+}
+
+function validInput(q: Snapshot["pending"][number]) {
+  if (
+    !id(q?.id) ||
+    q.type !== "fal.input_request" ||
+    !["pending", "answered", "expired", "rejected", "cancelled"].includes(
+      q.status,
+    ) ||
+    !optionalText(q.expires_at) ||
+    typeof q.prompt !== "string"
+  )
+    return false;
+  if (q.kind === "approval")
+    return (
+      id(q.target?.item_id) &&
+      Number.isFinite(q.target.revision) &&
+      Array.isArray(q.accepted_answers) &&
+      q.accepted_answers.length > 0 &&
+      q.accepted_answers.every((v) => v === "approve" || v === "reject")
+    );
+  return (
+    q.kind === "clarification" &&
+    Array.isArray(q.questions) &&
+    q.questions.length > 0 &&
+    q.questions.every(
+      (item) =>
+        id(item?.id) &&
+        typeof item.text === "string" &&
+        typeof item.multiple === "boolean" &&
+        typeof item.allow_text === "boolean" &&
+        Array.isArray(item.options) &&
+        item.options.every(
+          (o) =>
+            id(o?.id) &&
+            typeof o.label === "string" &&
+            optionalText(o.description),
+        ),
+    )
+  );
+}
+
+function safeItem(item: AgentOutputItem): AgentOutputItem | undefined {
+  if (!id(item?.id) || !id(item.type)) return;
+  switch (item.type) {
+    case "fal.artifact":
+      return safeArtifact(item);
+    case "fal.input_request":
+      return validInput(item) ? item : undefined;
+    case "message": {
+      if (!Array.isArray(item.content)) return;
+      const content = item.content.filter((p) =>
+        p?.type === "output_text"
+          ? typeof p.text === "string"
+          : id(p?.type) &&
+            (p.type !== "fal.block" || id(p.id)) &&
+            optionalText(p.fallback_text),
+      );
+      return content.length === item.content.length
+        ? item
+        : { ...item, content };
+    }
+    case "fal.operation": {
+      const p = item.progress;
+      if (
+        !id(item.status) ||
+        typeof item.name !== "string" ||
+        !Array.isArray(item.artifact_ids) ||
+        !item.artifact_ids.every(id) ||
+        (item.error != null && typeof item.error.message !== "string") ||
+        (p != null &&
+          (!Number.isFinite(p.completed) ||
+            (p.total !== undefined && !Number.isFinite(p.total)) ||
+            !optionalText(p.message)))
+      )
+        return;
+      return item;
+    }
+    default:
+      return item; // Unknown blocks use the text-only fallback.
+  }
+}
+
+export function cleanRecords<T>(
+  list: T[],
+  check: (value: T) => T | undefined,
+): T[] {
+  if (!Array.isArray(list)) return [];
+  let cleaned: T[] | undefined;
+  for (let i = 0; i < list.length; i++) {
+    const value = check(list[i]);
+    if (value === undefined || value !== list[i]) cleaned ??= list.slice(0, i);
+    if (value !== undefined) cleaned?.push(value);
+  }
+  return cleaned ?? list;
+}
+
+export function cleanSnapshot(s: Snapshot): Snapshot {
+  const output = cleanRecords(s.output, safeItem);
+  const artifacts = cleanRecords(s.artifacts, safeArtifact);
+  const pending = cleanRecords(s.pending, (q) =>
+    validInput(q) && q.status === "pending" ? q : undefined,
+  );
+  const displayOutput =
+    s.displayOutput === undefined
+      ? undefined
+      : cleanRecords(s.displayOutput, safeItem);
+  const displayArtifacts =
+    s.displayArtifacts === undefined
+      ? undefined
+      : cleanRecords(s.displayArtifacts, safeArtifact);
+  const mediaWarnings =
+    s.mediaWarnings === undefined
+      ? undefined
+      : cleanRecords(s.mediaWarnings, (w) =>
+          id(w?.artifactId) && typeof w.message === "string" ? w : undefined,
+        );
+  const text = typeof s.text === "string" ? s.text : "";
+  const displayText = optionalText(s.displayText) ? s.displayText : undefined;
+  const error =
+    s.error == null || typeof s.error.message === "string" ? s.error : null;
+  if (
+    output === s.output &&
+    artifacts === s.artifacts &&
+    pending === s.pending &&
+    displayOutput === s.displayOutput &&
+    displayArtifacts === s.displayArtifacts &&
+    mediaWarnings === s.mediaWarnings &&
+    text === s.text &&
+    displayText === s.displayText &&
+    error === s.error
+  )
+    return s;
+  // Never let a damaged presentation cache mask authoritative output.
+  return {
+    ...s,
+    output,
+    artifacts,
+    pending,
+    mediaWarnings,
+    text,
+    displayText,
+    error,
+    displayOutput:
+      displayOutput === s.displayOutput
+        ? displayOutput
+        : mergeById(displayOutput ?? [], output, mergeItem),
+    displayArtifacts:
+      displayArtifacts === s.displayArtifacts
+        ? displayArtifacts
+        : mergeById(displayArtifacts ?? [], artifacts, mergeArtifact),
+  };
+}
+
 export function orderedOutput(snapshot: Snapshot): AgentOutputItem[] {
+  snapshot = cleanSnapshot(snapshot);
   const items = new Map<string, AgentOutputItem>();
   const artifacts = new Map(
     (snapshot.displayArtifacts || snapshot.artifacts).map((artifact) => [

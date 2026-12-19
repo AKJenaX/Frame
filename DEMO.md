@@ -1,25 +1,21 @@
-# Frame — 3–5 minute demo script
+# Frame — Local demo guide
 
-Record a 4-minute walkthrough. Start by saying: “This build is locally and synthetically tested. No successful live fal generation has been verified. The owner reports SDK access requires paid credits, which we have not purchased.”
+Allow three to four minutes. Follow [setup](README.md#prerequisites-and-setup) with a fresh browser profile. The sample requires no provider key. Avoid Send, Enter in the prompt, file selection, provider task controls and saved live conversations.
 
-## 0:00–0:40 — User and product
+## Start with a brief
 
-Explain the creator's problem: a visual idea without model expertise. Show the landing page, editable starters, prompt composer and primary Agent SDK mode. Do not submit, upload a file or retry a saved task against a configured live backend.
+Open the studio and choose an inspiration card. Show how the prompt appears for editing. Explain that references can include HTTPS links or local files. Selecting a file may upload it immediately. Leave the file picker closed.
 
-## 0:40–1:30 — Conversational experience
+## Inspect the sample
 
-Use the explicitly labelled sample conversation on a credential-free local build. Point out that its artwork is illustrative, not generated. Explain ordered text, operations, questions/approval controls and inline image/video presentation using the implementation and synthetic test evidence. If showing a synthetic fixture, label its whole window “Synthetic local QA — no fal calls” and say so aloud. Never present fixture media as a real result.
+Open **Sample conversation**. Point out the illustrative label, read the perfume brief and inspect the amber bottle. Close the preview and choose **Try this prompt** to return to the composer. Leave the draft unsent.
 
-## 1:30–2:10 — References and modes
+## Explain execution choices
 
-Show the Agent reference controls, then explicitly select Model APIs. Show the text-to-image and image-editing groups. Select an editing model to show its image reference controls. Explain that Model prompts are independent and do not use Agent conversation memory. Switching modes does not submit or automatically fall back.
+Show the mode selector where policy permits. The Agent handles conversation context and can ask questions. Direct Model API mode offers four text-to-image and two editing choices. Only the direct path enforces the six-model contract. Switching modes does not submit.
 
-## 2:10–3:10 — Reliability and security
+## Explain recovery and evidence
 
-Show readable setup/error states without making external requests. Explain exact Agent request/answer replay and the Model GET-only receipt recovery. Mention process-local receipts and the manual review needed after an unknown outcome. Show the cancellation distinction: requested is not confirmed, and closing a stream is not remote cancellation. Explain server-only credentials and the shared workspace token.
+Describe how Frame retains accepted IDs through interrupted streams and damaged history. Refer to [local tests](VALIDATION.md) for recovery and mixed outcomes.
 
-## 3:10–4:00 — Evidence and trade-offs
-
-Show the executed test count and build result in VALIDATION.md. Briefly explain the React -> Express -> Agent/queue architecture. Point to the one-page write-up and prioritised V2 list. Close with: “The source is ready for review with the disclosed payment blocker; live image/video creation and editing remain unverified.”
-
-Optional live footage must only be added after separate approval, eligible funded access and an actually successful result. No recording, deployment or live demo is claimed by this script.
+One historical Agent response displayed a real FLUX Schnell image alongside two rejected model attempts. The sample is illustrative. Strict Agent routing remains unresolved and V7 live verification is incomplete.

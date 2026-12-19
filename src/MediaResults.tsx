@@ -1,6 +1,7 @@
 import { imageMounted, imageEnded, type MetricTurn } from "./execution-metrics";
-import { useState } from "react";
-import { ExternalLink, Film, Image } from "lucide-react";
+import { Exposure } from "./Exposure";
+import { useRef, useState } from "react";
+import { ExternalLink, Film, Image, Maximize2, X } from "lucide-react";
 import type { AgentArtifact } from "@fal-ai/client";
 import type { Snapshot } from "./types";
 import { supportedReferenceMime } from "./references";
@@ -40,6 +41,76 @@ export function ReuseReferenceButton({
   );
 }
 
+export function MediaFailure({
+  issue,
+  retry,
+}: {
+  issue?: string;
+  retry: () => void;
+}) {
+  return (
+    <section className="error" role="alert">
+      {issue ||
+        "This media file could not load. The link may have expired, or the format or network may be unavailable."}
+      {!issue && (
+        <button type="button" className="secondary" onClick={retry}>
+          Retry media load
+        </button>
+      )}
+      <p>
+        Use Refresh media links below to re-read this result. This does not
+        generate or charge for new media.
+      </p>
+    </section>
+  );
+}
+export function InspectImage({ src, alt }: { src: string; alt: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const preview = useRef<HTMLDialogElement>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  return (
+    <>
+      <button
+        className="inspect-print"
+        type="button"
+        aria-label="Preview image in studio"
+        onClick={() => {
+          setUnavailable(false);
+          setExpanded(true);
+          preview.current?.showModal();
+        }}
+      >
+        <Maximize2 size={17} />
+      </button>
+      <dialog
+        className="print-view"
+        onClose={() => setExpanded(false)}
+        aria-label="Image preview"
+        ref={preview}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) preview.current?.close();
+        }}
+      >
+        <button
+          type="button"
+          aria-label="Close preview"
+          onClick={() => preview.current?.close()}
+        >
+          <X size={20} />
+        </button>
+        {unavailable ? (
+          <p role="alert">
+            Preview unavailable. Close to return to the original artwork.
+          </p>
+        ) : (
+          expanded && (
+            <img src={src} alt={alt} onError={() => setUnavailable(true)} />
+          )
+        )}
+      </dialog>
+    </>
+  );
+}
 function MediaFile({
   metricTurn,
   slot,
@@ -60,36 +131,53 @@ function MediaFile({
   const [failed, setFailed] = useState(false),
     [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [dimensions, setDimensions] = useState("");
   const issue = mediaIssue(file);
   return (
     <div className="result">
       {!issue &&
         !failed &&
         (file.mime_type.startsWith("image/") ? (
-          <a
-            className="image-preview"
-            href={file.url}
-            target="_blank"
-            rel="noreferrer"
-            aria-label="View full-size image in a new tab"
-          >
-            <img
-              key={attempt}
-              ref={(node) => imageMounted(node, metricTurn, slot)}
-              src={file.url}
-              alt="Generated creative result"
-              data-loaded={loaded}
-              onLoad={(e) => {
-                imageEnded(e.currentTarget, true);
-                setLoaded(true);
-              }}
-              loading="lazy"
-              onError={(e) => {
-                imageEnded(e.currentTarget, false);
-                setFailed(true);
-              }}
-            />
-          </a>
+          <div className="print">
+            <a
+              className="image-preview"
+              href={file.url}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="View full-size image in a new tab"
+            >
+              <img
+                key={attempt}
+                ref={(node) => imageMounted(node, metricTurn, slot)}
+                src={file.url}
+                alt="Generated creative result"
+                data-loaded={loaded}
+                onLoad={(e) => {
+                  imageEnded(e.currentTarget, true);
+                  setDimensions(
+                    e.currentTarget.naturalWidth +
+                      " × " +
+                      e.currentTarget.naturalHeight,
+                  );
+                  setLoaded(true);
+                }}
+                loading="lazy"
+                onError={(e) => {
+                  imageEnded(e.currentTarget, false);
+                  setDimensions("");
+                  setFailed(true);
+                }}
+              />
+              {!loaded && (
+                <span className="image-loading" role="status">
+                  <Exposure /> <span>Loading preview…</span>
+                </span>
+              )}
+            </a>
+            {loaded && (
+              <InspectImage src={file.url} alt="Generated creative result" />
+            )}
+          </div>
         ) : file.mime_type.startsWith("video/") ? (
           <video
             key={attempt}
@@ -102,67 +190,60 @@ function MediaFile({
           <p>Generated {file.mime_type} file</p>
         ))}
       {(issue || failed) && (
-        <section className="error" role="alert">
-          {issue ||
-            "This media file could not load. The link may have expired, or the format or network may be unavailable."}
-          {!issue && !failed && (
-            <button
-              className="secondary"
-              onClick={() => {
-                setLoaded(false);
-                setFailed(false);
-                setAttempt((a) => a + 1);
-              }}
-            >
-              Retry media load
-            </button>
-          )}
-          <p>
-            Use Refresh media links below to re-read this result. This does not
-            generate or charge for new media.
-          </p>
-        </section>
+        <MediaFailure
+          issue={issue || undefined}
+          retry={() => {
+            setLoaded(false);
+            setFailed(false);
+            setAttempt((a) => a + 1);
+          }}
+        />
       )}
-      <div>
-        <span>
-          {file.mime_type.startsWith("video/") ? (
-            <Film size={14} />
-          ) : (
-            <Image size={14} />
-          )}{" "}
-          Generated media
-        </span>
-        {!issue && (
-          <a
-            href={file.url}
-            target="_blank"
-            rel="noreferrer"
-            aria-label="Open generated media"
-          >
-            Open <ExternalLink size={15} />
-          </a>
+      <footer className="result-footer">
+        <div className="media-bar">
+          <span>
+            {file.mime_type.startsWith("video/") ? (
+              <Film size={14} />
+            ) : (
+              <Image size={14} />
+            )}{" "}
+            Generated media{dimensions && " · " + dimensions}
+          </span>
+          {!issue && (
+            <a
+              href={file.url}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Open generated media"
+            >
+              Open <ExternalLink size={15} />
+            </a>
+          )}
+        </div>
+        {onUseReference && supportedReferenceMime(file.mime_type) && (
+          <section className="result-reference-action">
+            <ReuseReferenceButton
+              file={file}
+              name={name}
+              onUseReference={onUseReference}
+              disabledReason={
+                issue ||
+                (failed
+                  ? "This media could not load. Retry or refresh its links before reusing it."
+                  : reuseDisabledReason)
+              }
+            />
+            {!issue && !failed && reuseDisabledReason && (
+              <small>{reuseDisabledReason}</small>
+            )}
+          </section>
         )}
-      </div>
+      </footer>
       {prompt && (
         <details className="result-context">
           <summary>Original creative brief</summary>
           <p>{prompt}</p>
         </details>
-      )}
-      {onUseReference && supportedReferenceMime(file.mime_type) && (
-        <section className="result-reference-action">
-          <ReuseReferenceButton
-            file={file}
-            name={name}
-            onUseReference={onUseReference}
-            disabledReason={
-              issue ||
-              (failed
-                ? "This media could not load. Retry or refresh its links before reusing it."
-                : reuseDisabledReason)
-            }
-          />
-        </section>
       )}
     </div>
   );

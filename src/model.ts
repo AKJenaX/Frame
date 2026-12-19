@@ -30,6 +30,32 @@ export function modelRequestBody(turn: Turn): string {
     })
   );
 }
+export function preserveModelArtifacts(
+  previous: Turn["modelTask"],
+  next: NonNullable<Turn["modelTask"]>,
+) {
+  if (
+    previous?.id === next.id &&
+    previous.kind === next.kind &&
+    next.error &&
+    !next.artifacts.length &&
+    previous.artifacts.length
+  )
+    return { ...next, artifacts: previous.artifacts };
+  return next;
+}
+
+export function modelCorrection(t: Turn) {
+  if (
+    t.mode !== "model" ||
+    !t.modelSubmissionRejected ||
+    t.modelTask ||
+    !isModelKind(t.modelKind)
+  )
+    return;
+  return { prompt: t.prompt, references: t.references, kind: t.modelKind };
+}
+
 export function taskPath(turn: Turn): string {
   if (turn.mode === "model") {
     if (!turn.modelTask || !isModelKind(turn.modelTask.kind))
@@ -41,6 +67,10 @@ export function taskPath(turn: Turn): string {
 export function modelSubmission(turn: Turn): { path: string; body?: string } {
   if (turn.mode !== "model")
     throw new Error("Agent requests must use the Agent SDK route.");
+  if (turn.modelSubmissionRejected)
+    throw new Error(
+      "Edit the rejected request and send it as a new submission.",
+    );
   return turn.modelSubmissionStarted
     ? { path: `/models/submissions/${encodeURIComponent(turn.key)}` }
     : { path: "/models", body: modelRequestBody(turn) };

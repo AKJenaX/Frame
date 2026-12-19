@@ -72,6 +72,18 @@ export class ReferenceSession {
     this.#attached.clear();
     this.#update([]);
   }
+  restoreDraft(references: Reference[]) {
+    this.#attached.clear();
+    this.#update(
+      references.map((ref) => {
+        const localId = ref.localId ?? crypto.randomUUID();
+        for (const [key, entry] of this.#ready) {
+          if (entry.ref.url === ref.url) this.#attached.set(localId, key);
+        }
+        return { ...ref, localId };
+      }),
+    );
+  }
   reset() {
     this.#epoch++;
     this.#rejectedThrough.clear();

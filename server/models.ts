@@ -184,7 +184,15 @@ export function createModelRouter(
                     ? "status"
                     : "submit",
               );
+        // Only submission failures and recorded submission receipts can establish
+        // rejection. Missing receipts and uncertain transport failures cannot.
+        const submission =
+          req.path === "/" ||
+          (req.path.startsWith("/submissions/") && !(e instanceof z.ZodError));
+        const rejected =
+          submission && [400, 401, 402, 403, 413, 422].includes(failure.status);
         res.status(failure.status).json({
+          ...(rejected ? { modelSubmissionRejected: true } : {}),
           error: failure.error,
           ...("diagnostic" in failure
             ? { diagnostic: failure.diagnostic }
@@ -205,14 +213,19 @@ export function createModelRouter(
         );
       if (!receipt) {
         if (!allowed()) {
-          res.status(403).json(blocked("model"));
+          res
+            .status(403)
+            .json({ ...blocked("model"), modelSubmissionRejected: true });
           return;
         }
-        if (receipts.size >= 1000)
-          throw new ModelError(
-            503,
-            "Model submission receipt capacity reached. Recover existing tasks; contact the operator before restarting.",
-          );
+        if (receipts.size >= 1000) {
+          res.status(503).json({
+            error:
+              "Model submission receipt capacity reached. Recover existing tasks; contact the operator before restarting.",
+            modelSubmissionRejected: true,
+          });
+          return;
+        }
         const queue = queueFactory();
         const task = bounded(
           (signal) =>

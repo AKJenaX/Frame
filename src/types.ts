@@ -36,6 +36,7 @@ export type Turn = {
   modelKind?: import("./model").ModelKind | "video";
   modelTask?: import("./model").ModelTask;
   modelSubmissionStarted?: boolean;
+  modelSubmissionRejected?: boolean;
   id: string;
   prompt: string;
   references: Reference[];

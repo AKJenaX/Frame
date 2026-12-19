@@ -1,9 +1,20 @@
 import type { RefObject } from "react";
-import { ArrowUp, Link, Paperclip, Sparkles, Square } from "lucide-react";
+import {
+  ArrowUp,
+  Link,
+  ImagePlus,
+  Sparkles,
+  Square,
+  Info,
+  CornerDownLeft,
+  ChevronDown,
+} from "lucide-react";
 import type { Reference } from "./types";
 import { ReferenceAttachments } from "./ReferenceAttachments";
 
 type Props = {
+  modeControls?: React.ReactNode;
+  policyNote?: React.ReactNode;
   refining?: boolean;
   onExitRefinement?: () => void;
   onImageReady?: (ref: Reference, ready: boolean) => void;
@@ -56,7 +67,7 @@ export function PromptComposer(props: Props) {
   return (
     <>
       <div className={`composer ${busy ? "is-processing" : ""}`}>
-        <div className="composer-caption">
+        <div className="composer-caption" hidden={!refining}>
           <span>
             <Sparkles size={13} />{" "}
             {refining ? "REFINE THIS IMAGE" : "IMAGE BRIEF"}
@@ -74,7 +85,7 @@ export function PromptComposer(props: Props) {
         </div>
         {(refining || needsEditor) && (
           <p className="edit-intent" role="status">
-            {needsEditor && "Choose an Image editing model above. "}
+            {needsEditor && "Choose an Image editing model. "}
             {needsImage
               ? "Attach an image to refine."
               : "Describe what to change and what to keep, then press Send."}
@@ -83,30 +94,44 @@ export function PromptComposer(props: Props) {
         <label className="sr-only" htmlFor="prompt">
           Describe your creative idea
         </label>
-        <textarea
-          id="prompt"
-          placeholder={
-            waiting
-              ? "Answer the question above to continue…"
-              : refining
-                ? "Keep the composition, soften the light…"
-                : "Describe the image you want to create…"
-          }
-          value={props.prompt}
-          disabled={busy || waiting}
-          maxLength={props.modelLabel ? 2000 : 8000}
-          onChange={(event) => props.onPrompt(event.target.value)}
-          onKeyDown={(event) => {
-            if (
-              event.key === "Enter" &&
-              !event.shiftKey &&
-              !event.nativeEvent.isComposing
-            ) {
-              event.preventDefault();
-              if (canSend) props.onSubmit();
+        <div className="writing-area">
+          <span className="prompt-mark" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+          <textarea
+            id="prompt"
+            aria-describedby="brief-notes"
+            rows={2}
+            placeholder={
+              waiting
+                ? "Answer the question above to continue…"
+                : refining
+                  ? "Keep the composition, soften the light…"
+                  : "Describe the image you want to create…"
             }
-          }}
-        />
+            value={props.prompt}
+            disabled={busy || waiting}
+            maxLength={props.modelLabel ? 2000 : 8000}
+            onChange={(event) => props.onPrompt(event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key === "Enter" &&
+                !event.shiftKey &&
+                !event.nativeEvent.isComposing
+              ) {
+                event.preventDefault();
+                if (canSend) props.onSubmit();
+              }
+            }}
+          />
+          {props.prompt.length > 0 && (
+            <small className="character-count">
+              {props.prompt.length} / {props.modelLabel ? 2000 : 8000}
+            </small>
+          )}
+        </div>
         <ReferenceAttachments
           references={references}
           disabled={busy}
@@ -120,43 +145,53 @@ export function PromptComposer(props: Props) {
         )}
         <div className="composer-tools">
           <div className="row">
-            <button
-              type="button"
-              className="attachment-button"
-              disabled={textToImage || busy || references.length >= 4}
-              title="Select a file to upload or reuse a recent upload"
-              aria-label={
-                props.modelEditing
-                  ? "Upload image reference"
-                  : "Upload image or video reference"
-              }
-              onClick={() => props.fileInput.current?.click()}
+            <div
+              className="reference-tools"
+              role="group"
+              aria-label="Reference sources"
             >
-              <Paperclip size={17} />
-              <span>Add reference</span>
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Attach media URL"
-              aria-expanded={props.urlOpen}
-              disabled={textToImage || busy || references.length >= 4}
-              onClick={props.onToggleUrl}
-            >
-              <Link size={17} />
-            </button>
-            <span className="tool-divider" />
-            <span className="auto-label">
-              <Sparkles size={13} />{" "}
-              {props.modeUnknown
-                ? "Choose execution mode"
-                : props.modelLabel || "Agent chooses the model"}
-            </span>
+              <button
+                type="button"
+                className="attachment-button"
+                disabled={textToImage || busy || references.length >= 4}
+                data-hint="Select a file to upload to fal or reuse a recent upload"
+                aria-label={
+                  props.modelEditing
+                    ? "Upload image reference"
+                    : "Upload image or video reference"
+                }
+                onClick={() => props.fileInput.current?.click()}
+              >
+                <ImagePlus size={17} />
+                <span>Upload</span>
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Attach media URL"
+                data-hint="Attach an HTTPS link without uploading"
+                aria-expanded={props.urlOpen}
+                disabled={textToImage || busy || references.length >= 4}
+                onClick={props.onToggleUrl}
+              >
+                <Link size={17} />
+                <span>Link</span>
+              </button>
+            </div>
+            {props.modeControls ?? (
+              <span className="auto-label">
+                <Sparkles size={13} />{" "}
+                {props.modeUnknown
+                  ? "Choose execution mode"
+                  : props.modelLabel || "Agent chooses the model"}
+              </span>
+            )}
           </div>
           {busy ? (
             <button
               type="button"
               className="send stop"
+              data-hint="Request cancellation"
               aria-label="Cancel generation"
               disabled={!props.canCancel}
               onClick={props.onCancel}
@@ -171,7 +206,7 @@ export function PromptComposer(props: Props) {
               disabled={!canSend}
               onClick={props.onSubmit}
             >
-              <span>Send</span> <ArrowUp size={17} />
+              <span>{refining ? "Refine" : "Send"}</span> <ArrowUp size={17} />
             </button>
           )}
         </div>
@@ -206,6 +241,7 @@ export function PromptComposer(props: Props) {
               id="reference-url"
               type="url"
               required
+              aria-describedby="link-explainer"
               placeholder="https://…/reference.png"
               value={props.url}
               onChange={(event) => props.onUrl(event.target.value)}
@@ -233,35 +269,63 @@ export function PromptComposer(props: Props) {
             >
               Attach
             </button>
+            <small id="link-explainer">
+              HTTPS links attach without uploading.
+            </small>
           </form>
         )}
       </div>
-      <div className="composer-hint">
-        <span>
-          {references.some((ref) => ref.transfer === "checking") ? (
-            <span role="status">Checking selected files for duplicates…</span>
-          ) : uploading ? (
-            <span role="status">Uploading file to fal storage…</span>
-          ) : textToImage ? (
-            "Text-to-image · prompt only"
-          ) : (
-            <>
-              {props.modelEditing
-                ? "Image editing · attach 1–4 image references"
-                : "Up to 4 references"}
-              <br />
-              Selecting a file uploads it to fal storage unless a recent upload
-              can be reused. HTTPS links attach without uploading.
-            </>
-          )}
-        </span>
-        <span>
-          {busy
-            ? props.cancelling
-              ? "Requesting cancellation…"
-              : "Working on your idea…"
-            : "Enter to send · Shift + Enter for a new line"}
-        </span>
+      <div className="brief-notes" id="brief-notes">
+        {props.policyNote && (
+          <div className="policy-note">
+            <Info size={13} aria-hidden="true" />
+            {props.policyNote}
+          </div>
+        )}
+        <div className="composer-hint">
+          <div className="source-guide">
+            {references.some((ref) => ref.transfer === "checking") ? (
+              <span role="status">Checking selected files for duplicates…</span>
+            ) : uploading ? (
+              <span role="status">Uploading file to fal storage…</span>
+            ) : textToImage ? (
+              "Text-to-image · prompt only"
+            ) : (
+              <details>
+                <summary>
+                  <ChevronDown size={13} />{" "}
+                  {props.modelEditing
+                    ? "Edit with 1–4 images"
+                    : "Up to 4 references"}{" "}
+                  · New files upload on selection
+                </summary>
+                <p>
+                  {props.modelEditing
+                    ? "Image editing · attach 1–4 image references"
+                    : "Up to 4 references"}
+                  {" · "}Selecting a file uploads it to fal storage unless
+                  reused. HTTPS links attach without uploading.
+                </p>
+              </details>
+            )}
+          </div>
+          <span className={busy ? "work-notice" : "shortcut-note"}>
+            {busy ? (
+              props.cancelling ? (
+                "Requesting cancellation…"
+              ) : (
+                "Working on your idea…"
+              )
+            ) : (
+              <>
+                <kbd>
+                  <CornerDownLeft size={11} /> Enter
+                </kbd>{" "}
+                to send · Shift + Enter for a new line
+              </>
+            )}
+          </span>
+        </div>
       </div>
       {props.error && (
         <div className="error" role="alert">

@@ -43,7 +43,12 @@ export function createAccessMiddleware(
   let scope = {};
   return (req, res, next) => {
     const c = config();
-    const rejected = req.path === "/upload" ? { uploadRejected: true } : {};
+    const rejected =
+      req.path === "/upload"
+        ? { uploadRejected: true }
+        : req.method === "POST" && /^\/models\/?$/.test(req.path)
+          ? { modelSubmissionRejected: true }
+          : {};
     const shared = sharedAccess(
       c,
       req.socket.remoteAddress || "",
@@ -62,12 +67,10 @@ export function createAccessMiddleware(
       return;
     }
     if (c.token && req.headers.authorization !== `Bearer ${c.token}`) {
-      res
-        .status(401)
-        .json({
-          ...rejected,
-          error: "Enter the workspace access token to continue.",
-        });
+      res.status(401).json({
+        ...rejected,
+        error: "Enter the workspace access token to continue.",
+      });
       return;
     }
     if (!c.key?.trim()) {

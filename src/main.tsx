@@ -8,11 +8,15 @@ import {
   ArrowUpRight,
   Plus,
   Sparkles,
-  MessageSquare,
   Check,
   RotateCcw,
   Menu,
-  Lock,
+  Settings2,
+  History,
+  PanelLeft,
+  Layers,
+  BookOpen,
+  X,
   ChevronRight,
 } from "lucide-react";
 import type { AgentInputRequest, AgentAnswer } from "@fal-ai/client";
@@ -32,13 +36,15 @@ import {
 } from "./recovery";
 import type { UseReference } from "./MediaResults";
 import { AgentOutput } from "./AgentOutput";
-import { ArtifactCards } from "./MediaResults";
+import { ArtifactCards, InspectImage } from "./MediaResults";
 import {
   MODEL_IDS,
   isModelKind,
   isEditingModel,
   modelRequestBody,
   modelSubmission,
+  modelCorrection,
+  preserveModelArtifacts,
   observeModel,
   taskPath,
 } from "./model";
@@ -58,8 +64,7 @@ import {
   isAgentAuthorizationFailure,
   loadHealth,
 } from "./connection";
-import { StudioArt } from "./StudioArt";
-import { StudioHero } from "./StudioHero";
+
 import { PromptComposer } from "./PromptComposer";
 import { ConnectionDialog } from "./ConnectionDialog";
 import { sessionValue, saveSessionValue } from "./storage";
@@ -72,33 +77,37 @@ import {
   usageLabel,
 } from "./execution";
 import "./styles.css";
+import "./studio.css";
+import "./immersive.css";
+import "./artwork.css";
+import "./polish.css";
+import "./workflow.css";
+import { HistoryPreview, historyPeriod } from "./HistoryPreview";
+import { Exposure } from "./Exposure";
+import { CreativeBrief } from "./CreativeBrief";
+import { Picker, StudioHints } from "./StudioControls";
+import { StudioHero } from "./StudioHero";
 
 const refinementExample =
   "Edit the attached image. Keep the subject and framing, soften the shadows and add warm golden-hour light.";
 const examples = [
   {
-    kind: "PRODUCT PHOTOGRAPHY",
-    title: "Make the everyday extraordinary.",
+    kind: "Product photography",
     prompt:
       "Generate a premium editorial product photo of an amber perfume bottle on a sculptural sandstone plinth, warm afternoon light, peach background, no text.",
-    art: "bottle",
-    label: "Create a product shot",
+    art: "amber",
   },
   {
-    kind: "IMAGINED WORLDS",
-    title: "Somewhere you haven’t been. Yet.",
+    kind: "Imagined worlds",
     prompt:
       "Generate a cinematic still of a tiny modern house on a green hill beside a pink lake, soft lilac sky, surreal editorial landscape, wide composition.",
-    art: "landscape",
-    label: "Build a new world",
+    art: "pavilion",
   },
   {
-    kind: "IMAGE REFINEMENT",
-    title: "Same scene, softer light.",
+    kind: "Image refinement",
     refine: true,
     prompt: refinementExample,
-    art: "orb",
-    label: "Start with a reference",
+    art: "bloom",
   },
 ];
 function readHistory(raw: string | null): Conversation[] {
@@ -128,6 +137,7 @@ class ApiError extends Error {
     public responseId?: string,
     public diagnostic?: import("../server/errors").Diagnostic,
     public executionBlocked?: boolean,
+    public modelSubmissionRejected?: boolean,
   ) {
     super(message);
   }
@@ -198,6 +208,8 @@ function App() {
   const [cancelling, setCancelling] = useState(false);
   const [mode, setMode] = useState<"agent" | "model" | "">("agent");
   const [permissions, setPermissions] = useState({ agent: true, model: true });
+  const [policyLoaded, setPolicyLoaded] = useState(false);
+  const agentAnswerAllowed = policyLoaded && permissions.agent;
   const blockedMode = mode && !permissions[mode];
   const gate = useRef(createSubmissionGate());
   async function guarded(work: () => Promise<void>) {
@@ -265,6 +277,17 @@ function App() {
   }
   const chat = chats.find((c) => c.id === selected),
     last = chat?.turns.at(-1),
+    observedTurn =
+      busy && !last?.cancelRequested && !cancelling ? last : undefined,
+    modelRunning =
+      !!observedTurn?.modelTask &&
+      !observedTurn.modelTask.error &&
+      !observedTurn.modelTask.cancelRequested &&
+      observedTurn.modelTask.status !== "COMPLETED",
+    modelStage =
+      modelRunning &&
+      observedTurn?.modelTask?.status === "IN_PROGRESS" &&
+      !observedTurn.modelTask.artifacts.length,
     waiting =
       !!last?.snapshot?.pending.length ||
       !!last?.snapshot?.fal.pending_submission ||
@@ -293,7 +316,10 @@ function App() {
     loadHealth()
       .then((d) => {
         setConfigured(d.configured);
-        if (d.execution) setPermissions(d.execution);
+        if (d.execution) {
+          setPermissions(d.execution);
+          setPolicyLoaded(true);
+        }
         setProtectedApi(d.protected);
         if (d.error) setError(d.error);
       })
@@ -338,10 +364,12 @@ function App() {
       if (
         t.modelTask &&
         (t.modelTask.id !== patch.modelTask.id ||
+          t.modelTask.kind !== patch.modelTask.kind ||
           (t.modelTask.status === "COMPLETED" &&
             patch.modelTask.status !== "COMPLETED"))
       )
         return;
+      rest.modelTask = preserveModelArtifacts(t.modelTask, patch.modelTask);
       execution(t).model(patch.modelTask);
     }
     if (
@@ -386,6 +414,7 @@ function App() {
         d.responseId,
         readDiagnostic(d.diagnostic),
         d.executionBlocked === true,
+        d.modelSubmissionRejected === true,
       );
     }
     return r;
@@ -592,6 +621,7 @@ function App() {
     stream.current = controller;
     let dispatched = false;
     let reading = !!turn.modelTask || !!turn.modelSubmissionStarted;
+    let awaitingSubmission = false;
     try {
       let modelTask = turn.modelTask;
       if (!modelTask) {
@@ -608,7 +638,9 @@ function App() {
           dispatched = true;
           execution(turn).submit();
         }
+        awaitingSubmission = true;
         modelTask = await (await api(submission.path, submission.body)).json();
+        awaitingSubmission = false;
         if (submission.body && modelTask?.id) execution(turn).accepted();
         reading = true;
         update(cid, turn.id, { modelTask, error: undefined });
@@ -640,10 +672,17 @@ function App() {
         return latest;
       });
     } catch (e) {
+      const rejected =
+        awaitingSubmission &&
+        e instanceof ApiError &&
+        e.modelSubmissionRejected === true;
       if (dispatched || reading)
-        execution(turn).failure(reading ? "retrieval" : submissionFailure(e));
+        execution(turn).failure(
+          rejected ? "rejected" : reading ? "retrieval" : submissionFailure(e),
+        );
       update(cid, turn.id, {
         ...failurePatch(e),
+        ...(rejected ? { modelSubmissionRejected: true } : {}),
         blocked: e instanceof ApiError && e.executionBlocked,
       });
     } finally {
@@ -652,6 +691,26 @@ function App() {
       endWork();
     }
   }
+  function editRejectedModelRequest(turn: Turn) {
+    const draft = modelCorrection(turn);
+    if (
+      !draft ||
+      busyRef.current ||
+      uploading ||
+      unresolved(last) ||
+      prompt ||
+      refs.length
+    )
+      return;
+    resetAttachments();
+    setMode("model");
+    setModelKind(draft.kind);
+    setPrompt(draft.prompt);
+    uploads.restoreDraft(draft.references);
+    setError("");
+    document.getElementById("prompt")?.focus();
+  }
+
   async function submit() {
     if (
       refs.length !== uploads.references.length ||
@@ -743,7 +802,7 @@ function App() {
     request?: AgentInputRequest,
     value?: AgentAnswer,
   ) {
-    if (!chat || !t.snapshot || !beginWork()) return;
+    if (!agentAnswerAllowed || !chat || !t.snapshot || !beginWork()) return;
     try {
       if (t.savedAnswer && !savedAnswer(t))
         throw new Error(
@@ -860,7 +919,7 @@ function App() {
       if (chat) await runModel(chat.id, t);
       return;
     }
-    switch (recoveryAction(t)) {
+    switch (recoveryAction(t, agentAnswerAllowed)) {
       case "answer":
         await answer(t);
         break;
@@ -957,9 +1016,29 @@ function App() {
     setError("");
     setMobile(false);
   }
+  const [collapsed, setCollapsed] = useState(true);
+  const menu = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!mobile || showToken) return;
+    const toggle = menu.current;
+    document.querySelector<HTMLElement>(".close-drawer")?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobile(false);
+    };
+    const desktop = matchMedia("(min-width: 761px)");
+    const close = () => setMobile(false);
+    desktop.addEventListener("change", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      desktop.removeEventListener("change", close);
+      toggle?.focus();
+    };
+  }, [mobile, showToken]);
   const connection = connectionStatus(configured, authorizationFailed, sample);
   return (
-    <div className="app">
+    <div className={collapsed ? "app collapsed" : "app"}>
+      <StudioHints />
       <aside
         id="studio-sidebar"
         aria-label="Workspace navigation"
@@ -967,35 +1046,71 @@ function App() {
       >
         <a
           className="brand"
+          aria-label="Frame"
+          data-hint="Frame"
           href="#"
           onClick={(e) => {
             e.preventDefault();
             newChat();
           }}
         >
-          <span className="brand-icon">
-            <Sparkles size={19} />
+          <span className="mark" aria-hidden="true">
+            <i />
+            <i />
+            <i />
           </span>
-          frame<span className="brand-dot">.</span>
+          <span className="rail-label">Frame</span>
         </a>
         <button
+          className="close-drawer icon-button"
+          aria-label="Close sidebar"
+          onClick={() => setMobile(false)}
+        >
+          <X size={18} />
+        </button>
+        <button
           className="new-button"
+          aria-label="New creation"
+          data-hint="New creation"
           onClick={newChat}
           disabled={busy || uploading}
         >
-          <Plus size={17} /> New creation <span>↗</span>
+          <Plus size={19} /> <span className="rail-label">New creation</span>
         </button>
-        <div className="nav-caption">WORKSPACE</div>
         <button
-          className="nav-item selected"
+          className="demo-nav"
+          aria-label="Sample conversation"
+          data-hint="Sample conversation"
+          aria-current={sample ? "page" : undefined}
+          disabled={busy || uploading}
           onClick={() => {
+            history.flush();
+            setSample(true);
+            setSelected(null);
             setMobile(false);
+            setError("");
           }}
         >
-          <MessageSquare size={17} /> Conversations <span>{chats.length}</span>
+          <BookOpen size={18} />{" "}
+          <span className="rail-label">Sample conversation</span>
+        </button>
+        <button
+          className="rail-history icon-button"
+          aria-label="Open history"
+          data-hint="Conversation history"
+          onClick={() => {
+            setCollapsed(false);
+            document
+              .querySelector<HTMLButtonElement>(".collapse-control")
+              ?.focus();
+          }}
+        >
+          <History size={19} />
         </button>
         <div className="recent-heading">
-          RECENT{" "}
+          <strong>
+            <History size={15} /> History
+          </strong>
           <span>
             {chats.length > 0 && (
               <button
@@ -1015,62 +1130,70 @@ function App() {
           {chats.length ? (
             [...chats]
               .sort((a, b) => b.updated - a.updated)
-              .map((c) => (
-                <button
-                  disabled={busy || uploading}
-                  className={`history-item ${selected === c.id ? "current" : ""}`}
-                  aria-current={selected === c.id ? "page" : undefined}
-                  title={c.title}
-                  key={c.id}
-                  onClick={() => {
-                    const restored = selection(c.turns.at(-1));
-                    setMode(restored?.mode ?? "");
-                    if (restored?.mode === "model") {
-                      setModelKind(restored.kind);
-                      setMime("image/png");
-                    }
-                    history.flush();
-                    setSelected(c.id);
-                    setSample(false);
-                    setMobile(false);
-                    setError("");
-                    setPrompt("");
-                    resetAttachments();
-                  }}
-                >
-                  <MessageSquare size={14} />
-                  <span>
-                    {c.title}
-                    <small>
-                      {c.turns.length}{" "}
-                      {c.turns.length === 1 ? "request" : "requests"}
-                    </small>
-                  </span>
-                </button>
+              .map((c, index, sorted) => (
+                <React.Fragment key={c.id}>
+                  {(index === 0 ||
+                    historyPeriod(c.updated) !==
+                      historyPeriod(sorted[index - 1].updated)) && (
+                    <h3 className="history-period">
+                      {historyPeriod(c.updated)}
+                    </h3>
+                  )}
+                  <button
+                    disabled={busy || uploading}
+                    className={`history-item ${selected === c.id ? "current" : ""}`}
+                    aria-current={selected === c.id ? "page" : undefined}
+                    title={c.title}
+                    onClick={() => {
+                      const restored = selection(c.turns.at(-1));
+                      setMode(restored?.mode ?? "");
+                      if (restored?.mode === "model") {
+                        setModelKind(restored.kind);
+                        setMime("image/png");
+                      }
+                      history.flush();
+                      setSelected(c.id);
+                      setSample(false);
+                      setMobile(false);
+                      setError("");
+                      setPrompt("");
+                      resetAttachments();
+                    }}
+                  >
+                    {(!collapsed || mobile) && (
+                      <HistoryPreview conversation={c} />
+                    )}
+                    <span>
+                      {c.title}
+                      <small>
+                        {c.turns.length}{" "}
+                        {c.turns.length === 1 ? "request" : "requests"}
+                      </small>
+                    </span>
+                  </button>
+                </React.Fragment>
               ))
           ) : (
             <p className="history-empty">
-              A little space for your next big idea.
-              <br />
-              Your conversations will live here.
+              Your conversations will appear here.
             </p>
           )}
         </div>
         <div className="sidebar-bottom">
-          <div className="workspace-note">
-            <span className="tiny-star">✳</span>
-            <div>
-              A little space. Endless possibility.
-              <p>Image studio powered by fal</p>
-            </div>
-          </div>
-          <button className="profile" onClick={() => setShowToken(true)}>
-            <span className="avatar">Y</span>
+          <button
+            className="profile"
+            aria-label="Your workspace"
+            data-hint="Workspace settings"
+            onClick={() => setShowToken(true)}
+          >
+            <span className="avatar">
+              <Layers size={17} />
+            </span>
             <div>
               Your workspace
-              <small>Local history · saved in this browser</small>
+              <small>Saved in this browser</small>
             </div>
-            <Lock size={14} />
+            <Settings2 size={17} />
           </button>
         </div>
       </aside>
@@ -1081,10 +1204,11 @@ function App() {
           onClick={() => setMobile(false)}
         />
       )}
-      <div className="main">
+      <div className="main" inert={mobile}>
         <header>
           <div className="row">
             <button
+              ref={menu}
               className="icon-button mobile-menu"
               aria-label="Toggle navigation"
               aria-expanded={mobile}
@@ -1093,80 +1217,93 @@ function App() {
             >
               <Menu size={18} />
             </button>
+            <button
+              className="icon-button collapse-control"
+              aria-label="Toggle sidebar"
+              data-hint={collapsed ? "Show history" : "Collapse sidebar"}
+              aria-expanded={!collapsed}
+              onClick={() => setCollapsed(!collapsed)}
+            >
+              <PanelLeft size={17} />
+            </button>
             <span className="breadcrumb">
-              Workspace <ChevronRight size={13} />
+              <strong>Frame</strong> <ChevronRight size={13} />
             </span>
             <span>
-              {sample ? "Sample conversation" : chat?.title || "New creation"}
+              {sample ? "Sample conversation" : chat?.title || "Studio"}
             </span>
           </div>
           <button
             className="connection"
-            title={connection.detail}
+            data-hint={connection.detail}
+            aria-label={"Studio settings · " + connection.label}
             onClick={() => setShowToken(true)}
           >
             <i />
-            {connection.label}
+            {connection.label === "Server configured"
+              ? "Studio settings"
+              : connection.label}
             <ArrowUpRight size={12} />
           </button>
         </header>
         <main>
           {!chat && !sample ? (
             <div className="welcome">
-              <div className="hero-grid">
-                <div className="hero-copy">
-                  <div className="eyebrow">
-                    <span /> CONVERSATIONAL AI IMAGE STUDIO
-                  </div>
+              <div className="intro-studio">
+                <div className="intro-copy">
                   <h1>
-                    Create images.
-                    <br />
-                    <em>Refine by chat.</em>
+                    Imagine it. <em>Frame it.</em>
                   </h1>
-                  <p className="intro">
-                    Describe an idea or bring a reference. Tell Frame what to
-                    change and what to keep.
-                  </p>
+                  <p>Create an image or refine a reference.</p>
                 </div>
-                <StudioHero />
+                <StudioHero
+                  disabled={uploading || busy}
+                  onUse={(scene) => {
+                    chooseExample(scene);
+                    document.getElementById("prompt")?.focus();
+                  }}
+                />
               </div>
               <div className="welcome-composer">{composer()}</div>
-              <button
-                className="sample-link"
-                onClick={() => {
-                  history.flush();
-                  setSample(true);
-                  setError("");
-                }}
-              >
-                Explore an illustrative sample · No credits needed{" "}
-                <ArrowUpRight size={14} />
-              </button>
-              <div className="inspiration-heading">
-                <span>Start with a direction</span>
-                <span>EXAMPLE PROMPTS</span>
+              <div className="gallery-title">
+                <h2>Inspiration</h2>
+                <span>Example prompts</span>
               </div>
               <div className="inspirations">
                 {examples.map((e) => (
                   <button
                     key={e.art}
-                    className="inspiration"
+                    className="prompt-card"
+                    data-hint={e.prompt}
+                    aria-description={e.prompt}
+                    onPointerMove={(event) => {
+                      if (
+                        event.pointerType !== "mouse" ||
+                        !window.matchMedia(
+                          "(min-width: 761px) and (prefers-reduced-motion: no-preference)",
+                        ).matches
+                      )
+                        return;
+                      const card = event.currentTarget;
+                      const rect = card.getBoundingClientRect();
+                      const x = (event.clientX - rect.left) / rect.width;
+                      const y = (event.clientY - rect.top) / rect.height;
+                      card.style.setProperty("--rx", (0.5 - y) * 6 + "deg");
+                      card.style.setProperty("--ry", (x - 0.5) * 8 + "deg");
+                      card.style.setProperty("--light", x * 100 + "%");
+                      card.style.setProperty("--pan", (0.5 - x) * 6 + "%");
+                    }}
                     onClick={() => {
                       chooseExample(e);
                       document.getElementById("prompt")?.focus();
                     }}
                   >
-                    <div className="starter-art">
-                      <StudioArt type={e.art} />
-                    </div>
-                    <div className="card-copy">
-                      <small>{e.kind}</small>
-                      <h2>{e.title}</h2>
-                      <span>
-                        {e.label}
-                        <ArrowUpRight size={15} />
-                      </span>
-                    </div>
+                    <img src={"/inspiration/" + e.art + ".jpg"} alt="" />
+
+                    <span className="gallery-caption">
+                      {e.kind}
+                      <ArrowUpRight size={17} />
+                    </span>
                   </button>
                 ))}
               </div>
@@ -1176,13 +1313,10 @@ function App() {
               {sample ? (
                 <>
                   <div className="sample-banner">
-                    SAMPLE CONVERSATION · Illustrative artwork, no API calls or
-                    charges.
+                    Sample conversation · Illustrative artwork. No fal requests
+                    or charges.
                   </div>
-                  <div className="user-message">
-                    Create a premium perfume campaign. Warm light, a sculptural
-                    setting, and a quiet kind of luxury.
-                  </div>
+                  <CreativeBrief prompt="Create a premium perfume campaign. Warm light, a sculptural setting, and a quiet kind of luxury." />
                   <div className="assistant-heading">
                     <span className="brand-icon">
                       <Sparkles size={16} />
@@ -1194,7 +1328,14 @@ function App() {
                     and plenty of room to breathe.
                   </p>
                   <div className="sample-art">
-                    <StudioArt type="bottle" />
+                    <img
+                      src="/inspiration/amber.jpg"
+                      alt="Illustrative amber bottle on sandstone"
+                    />
+                    <InspectImage
+                      src="/inspiration/amber.jpg"
+                      alt="Illustrative amber bottle on sandstone"
+                    />
                   </div>
                   <div className="sample-actions">
                     <Check size={14} /> Example result{" "}
@@ -1214,12 +1355,11 @@ function App() {
                   </p>
                 </>
               ) : (
-                chat?.turns.map((t) => (
+                chat?.turns.map((t, index) => (
                   <React.Fragment key={t.id}>
-                    <div className="user-message">
-                      {t.prompt}
+                    <CreativeBrief prompt={t.prompt} number={index + 1}>
                       <ReferenceAttachments references={t.references} />
-                    </div>
+                    </CreativeBrief>
                     <div className="assistant-heading">
                       <span className="brand-icon">
                         <Sparkles size={16} />
@@ -1248,14 +1388,20 @@ function App() {
                         </small>
                         {t.modelTask ? (
                           <>
-                            <div className="status" role="status">
+                            <div
+                              className="status model-status"
+                              data-stage={t === observedTurn && modelStage}
+                              role="status"
+                              data-live={t === observedTurn && modelRunning}
+                            >
                               <span
                                 className={
-                                  t.modelTask.status !== "COMPLETED"
+                                  t === observedTurn && modelRunning
                                     ? "pulse"
                                     : ""
                                 }
                               />
+                              {t === observedTurn && modelStage && <Exposure />}
                               {t.modelTask.error
                                 ? "Queue completed · result unavailable or failed"
                                 : t.modelTask.status.replaceAll("_", " ")}
@@ -1310,13 +1456,14 @@ function App() {
                               </button>
                             )}
                             <p className="composer-hint">
-                              Result URLs can expire; refreshing cannot
+                              Result URLs can expire. Refreshing cannot
                               guarantee renewed links. Request ID:{" "}
                               {t.modelTask.id}
                             </p>
                           </>
                         ) : (
-                          !t.blocked && (
+                          !t.blocked &&
+                          !t.modelSubmissionRejected && (
                             <div className="assistant-text">
                               {retiredModelTurn(t)
                                 ? "This saved video model is outside the current allowlist."
@@ -1332,6 +1479,7 @@ function App() {
                         <AgentOutput
                           metricTurn={{ id: t.id, mode: t.mode }}
                           snapshot={t.snapshot}
+                          observing={t === observedTurn}
                           prompt={t.prompt}
                           onUseReference={reuseGenerated}
                           reuseDisabledReason={
@@ -1343,6 +1491,7 @@ function App() {
                           }
                           onRefresh={() => void refresh(t, true)}
                           disabled={busy}
+                          agentAllowed={agentAnswerAllowed}
                           inputDisabled={
                             busy ||
                             !!t.savedAnswer ||
@@ -1354,6 +1503,13 @@ function App() {
                             void guarded(() => answer(t, request, value))
                           }
                         />
+                        {!agentAnswerAllowed &&
+                          (t.snapshot.pending.length > 0 || t.savedAnswer) && (
+                            <p className="composer-hint">
+                              Agent answers are unavailable under the current
+                              execution policy. You can still refresh the task.
+                            </p>
+                          )}
                         <p className="diagnostic">{usageLabel(t.snapshot)}</p>
                         {t.snapshot.fal.pending_submission && (
                           <div className="error">
@@ -1410,7 +1566,23 @@ function App() {
                         replayed without changing the decision.
                       </p>
                     )}
-                    {!busy && recoveryAction(t) && (
+                    {modelCorrection(t) && (
+                      <button
+                        className="secondary"
+                        disabled={
+                          busy ||
+                          uploading ||
+                          unresolved(last) ||
+                          !!prompt ||
+                          !!refs.length
+                        }
+                        title="Clear any current draft to load this request for editing."
+                        onClick={() => editRejectedModelRequest(t)}
+                      >
+                        Edit rejected request
+                      </button>
+                    )}
+                    {!busy && recoveryAction(t, agentAnswerAllowed) && (
                       <button
                         className="secondary"
                         onClick={() => void guarded(() => recover(t))}
@@ -1425,7 +1597,7 @@ function App() {
                             answer: "Replay saved answer",
                             refresh: "Refresh task state",
                             resume: "Resume existing task",
-                          }[recoveryAction(t)!]
+                          }[recoveryAction(t, agentAnswerAllowed)!]
                         }
                       </button>
                     )}
@@ -1453,10 +1625,6 @@ function App() {
         {(chat || sample) && (
           <div className="bottom-composer">{composer()}</div>
         )}
-        <footer>
-          <span>Made for the ideas you can’t stop thinking about.</span>
-          <span>✳ &nbsp; A creative space, powered by fal</span>
-        </footer>
       </div>
       {showToken && (
         <ConnectionDialog
@@ -1488,71 +1656,48 @@ function App() {
   function composer() {
     return (
       <>
-        <div className="generation-mode">
-          <label>
-            Generation mode{" "}
-            <select
-              aria-label="Generation mode"
-              value={mode}
-              disabled={busy || uploading || waiting}
-              onChange={(e) => {
-                setMode(e.target.value as "agent" | "model");
-                setError("");
-                setUrlOpen(false);
-              }}
-            >
-              {!mode && (
-                <option value="" disabled>
-                  Choose execution mode
-                </option>
-              )}
-              <option value="agent">fal Agent SDK</option>
-              <option value="model">fal Model APIs (explicit fallback)</option>
-            </select>
-          </label>
-          {mode === "model" && (
-            <label>
-              Model{" "}
-              <select
-                aria-label="Model API model"
-                value={modelKind}
-                disabled={busy || uploading}
-                onChange={(e) => {
-                  if (!isModelKind(e.target.value)) return;
-                  setModelKind(e.target.value);
-                  setUrlOpen(false);
-                  setMime("image/png");
-                }}
-              >
-                {([false, true] as const).map((editing) => (
-                  <optgroup
-                    key={String(editing)}
-                    label={editing ? "Image editing" : "Text-to-image"}
-                  >
-                    {(Object.keys(MODEL_IDS) as ModelKind[])
-                      .filter((kind) => isEditingModel(kind) === editing)
-                      .map((kind) => (
-                        <option key={kind} value={kind}>
-                          {MODEL_IDS[kind]}
-                        </option>
-                      ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-          )}
-          <small>
-            {referenceCount(refs)} ·{" "}
-            {blockedMode
-              ? "Execution blocked by workspace policy. Check with the workspace owner."
-              : !mode
-                ? "Previous mode unclear. Choose a mode before sending."
-                : mode === "model"
-                  ? "1 image · Independent request, may use credits."
-                  : "Agent may run multiple models outside the six-model list and use credits."}
-          </small>
-        </div>
         <PromptComposer
+          modeControls={
+            <div className="generation-mode">
+              <Picker
+                label="Generation mode"
+                value={mode}
+                disabled={busy || uploading || waiting}
+                onChoose={(value) => {
+                  if (value !== "agent" && value !== "model") return;
+                  setMode(value);
+                  setError("");
+                  setUrlOpen(false);
+                }}
+              />
+              {mode === "model" && (
+                <Picker
+                  models
+                  label="Model API model"
+                  value={modelKind}
+                  disabled={busy || uploading}
+                  onChoose={(value) => {
+                    if (!isModelKind(value)) return;
+                    setModelKind(value);
+                    setUrlOpen(false);
+                    setMime("image/png");
+                  }}
+                />
+              )}
+            </div>
+          }
+          policyNote={
+            <small>
+              {refs.length > 0 && referenceCount(refs) + " · "}
+              {blockedMode
+                ? "Execution blocked by workspace policy. Check with the workspace owner."
+                : !mode
+                  ? "Previous mode unclear. Choose a mode before sending."
+                  : mode === "model"
+                    ? "One image per request. May use credits."
+                    : "Agent may use credits and choose models outside the six approved ones."}
+            </small>
+          }
           modelLabel={mode === "model" ? MODEL_IDS[modelKind] : undefined}
           modelEditing={modelEditing}
           prompt={prompt}

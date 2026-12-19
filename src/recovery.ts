@@ -14,7 +14,7 @@ export const unresolved = (t?: Turn) =>
   !!t &&
   !t.blocked &&
   (t.mode === "model"
-    ? retiredModelTurn(t)
+    ? retiredModelTurn(t) || (t.modelSubmissionRejected && !t.modelTask)
       ? false
       : !t.modelTask ||
         t.modelTask.status !== "COMPLETED" ||
@@ -80,19 +80,27 @@ export function retiredModelTurn(t: Turn) {
 }
 export function recoveryAction(
   t: Turn,
+  agentAllowed = true,
 ): "retry" | "answer" | "refresh" | "resume" | undefined {
   if (t.blocked) return;
   if (t.mode === "model") {
-    if (retiredModelTurn(t)) return;
+    if (retiredModelTurn(t) || (t.modelSubmissionRejected && !t.modelTask))
+      return;
     if (!t.modelTask) return "retry"; // Model handler looks up receipt; never replays a started POST.
     if (t.error || t.modelTask.error) return "refresh";
     if (t.modelTask.status !== "COMPLETED") return "resume";
     return;
   }
-  if (!t.snapshot) return t.acceptedId ? "refresh" : "retry";
+  if (!t.snapshot)
+    return t.acceptedId ? "refresh" : agentAllowed ? "retry" : undefined;
   if (terminal(t.snapshot) && t.savedAnswer) return "refresh";
-  if (t.savedAnswer) return savedAnswer(t) ? "answer" : "refresh";
-  if (t.snapshot.fal.pending_submission) return "refresh";
+  if (t.savedAnswer)
+    return agentAllowed && savedAnswer(t) ? "answer" : "refresh";
+  if (
+    t.snapshot.fal.pending_submission ||
+    (!agentAllowed && t.snapshot.pending.length)
+  )
+    return "refresh";
   if (active(t.snapshot)) return "resume";
   if (t.error) return "refresh";
 }
@@ -165,6 +173,59 @@ export function restoredAnswers(command?: AnswerCommand) {
       )
     : {};
 }
+function recoverDamagedTurn(t: Turn, index: number): Turn | undefined {
+  if (!t || typeof t !== "object") return;
+  const task = t.modelTask;
+  const model =
+    isModelKind(task?.kind) &&
+    /^[a-zA-Z0-9_-]{1,200}$/.test(typeof task?.id === "string" ? task.id : "")
+      ? task
+      : undefined;
+  const responseId = [t.acceptedId, t.snapshot?.id].find(
+    (id, source) =>
+      typeof id === "string" &&
+      (source === 0
+        ? /^[a-zA-Z0-9_-]{1,200}$/.test(id)
+        : /^(resp_[a-zA-Z0-9_-]{1,190}|[0-9a-f-]{36})$/i.test(id)),
+  );
+  if ((!model && !responseId) || (model && responseId)) return;
+  const turn: Turn = {
+    id:
+      typeof t.id === "string"
+        ? t.id
+        : `recovered-${index}-${model?.id ?? responseId}`,
+    key: typeof t.key === "string" ? t.key : "",
+    prompt: typeof t.prompt === "string" ? t.prompt : "Recovered request",
+    references: [],
+    error:
+      "Some saved details are unavailable. Refresh the accepted task to recover its current state.",
+  };
+  if (typeof t.requestBody === "string") turn.requestBody = t.requestBody;
+  if (t.cancelRequested === true) turn.cancelRequested = true;
+  if (
+    responseId &&
+    t.savedAnswer?.responseId === responseId &&
+    typeof t.savedAnswer.body === "string"
+  )
+    turn.savedAnswer = t.savedAnswer;
+  if (model)
+    return {
+      ...turn,
+      mode: "model",
+      modelKind: model.kind,
+      modelTask: {
+        id: model.id,
+        kind: model.kind,
+        model: typeof model.model === "string" ? model.model : "",
+        mode: "model",
+        status: "IN_PROGRESS",
+        logs: [],
+        artifacts: [],
+      },
+    };
+  return { ...turn, mode: "agent", acceptedId: responseId };
+}
+
 export function restoreHistory(
   raw: string | null,
   legacy?: (key: string) => string | null,
@@ -178,9 +239,13 @@ export function restoreHistory(
           c &&
           typeof c.id === "string" &&
           typeof c.title === "string" &&
-          Array.isArray(c.turns) &&
-          c.turns.every(
-            (t: Turn) =>
+          Array.isArray(c.turns),
+      )
+      .map((c) => ({
+        ...c,
+        turns: c.turns
+          .map((t: Turn, index: number) => {
+            const valid =
               t &&
               typeof t.id === "string" &&
               typeof t.prompt === "string" &&
@@ -212,55 +277,58 @@ export function restoreHistory(
                   ) &&
                   Array.isArray(t.modelTask.logs) &&
                   t.modelTask.logs.every((log) => typeof log === "string") &&
-                  Array.isArray(t.modelTask.artifacts))),
-          ),
-      )
-      .map((c) => ({
-        ...c,
-        turns: c.turns.map((t: Turn) => {
-          // A legacy reference may have lost its local file. Keep accepted
-          // task identity and the frozen command intact, without reattaching.
-          if (
-            t.references.some((r) => typeof r.url !== "string" || r.transfer)
-          ) {
-            t = {
-              ...t,
-              references: t.references.map((r) =>
-                typeof r.url === "string" && !r.transfer
-                  ? r
-                  : {
-                      url: "",
-                      name: r.name,
-                      mime: r.mime,
-                      source: r.source,
-                      localId: r.localId,
-                      transfer: "unavailable",
-                    },
-              ),
-            };
-          }
-          if (!t.mode && t.modelTask && !t.snapshot)
-            t = { ...t, mode: "model", modelKind: t.modelTask.kind };
-          if (t.savedAnswer || !t.snapshot || !legacy) return t;
-          const ids = [
-            ...t.snapshot.pending.map((q) => q.id),
-            ...(t.snapshot.fal.pending_submission
-              ? [t.snapshot.fal.pending_submission.input_request_id]
-              : []),
-          ];
-          for (const id of ids) {
-            let body: string | null = null;
-            try {
-              body = legacy(`frame.answer.${t.snapshot.id}.${id}`);
-            } catch {
-              continue;
+                  Array.isArray(t.modelTask.artifacts)));
+            if (!valid) return recoverDamagedTurn(t, index);
+            // A legacy reference may have lost its local file. Keep accepted
+            // task identity and the frozen command intact, without reattaching.
+            if (
+              t.references.some((r) => typeof r.url !== "string" || r.transfer)
+            ) {
+              t = {
+                ...t,
+                references: t.references.map((r) =>
+                  typeof r.url === "string" && !r.transfer
+                    ? r
+                    : {
+                        url: "",
+                        name: r.name,
+                        mime: r.mime,
+                        source: r.source,
+                        localId: r.localId,
+                        transfer: "unavailable",
+                      },
+                ),
+              };
             }
-            if (body)
-              return { ...t, savedAnswer: { responseId: t.snapshot.id, body } };
-          }
-          return t;
-        }),
-      }));
+            if (!t.mode && t.modelTask && !t.snapshot)
+              t = { ...t, mode: "model", modelKind: t.modelTask.kind };
+            if (t.savedAnswer || !t.snapshot || !legacy) return t;
+            const ids = [
+              ...t.snapshot.pending.flatMap((q) =>
+                typeof q?.id === "string" ? [q.id] : [],
+              ),
+              ...(t.snapshot.fal.pending_submission
+                ? [t.snapshot.fal.pending_submission.input_request_id]
+                : []),
+            ];
+            for (const id of ids) {
+              let body: string | null = null;
+              try {
+                body = legacy(`frame.answer.${t.snapshot.id}.${id}`);
+              } catch {
+                continue;
+              }
+              if (body)
+                return {
+                  ...t,
+                  savedAnswer: { responseId: t.snapshot.id, body },
+                };
+            }
+            return t;
+          })
+          .filter((turn: Turn | undefined): turn is Turn => !!turn),
+      }))
+      .filter((c) => c.turns.length > 0);
   } catch {
     return [];
   }

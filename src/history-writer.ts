@@ -93,6 +93,7 @@ export function progressOnly(old: Turn, next: Turn) {
     old.mode !== next.mode ||
     old.modelKind !== next.modelKind ||
     old.modelSubmissionStarted !== next.modelSubmissionStarted ||
+    old.modelSubmissionRejected !== next.modelSubmissionRejected ||
     old.acceptedId !== next.acceptedId ||
     old.requestBody !== next.requestBody ||
     old.error !== next.error ||

@@ -1,3 +1,4 @@
+import { MediaFailure } from "../src/MediaResults.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
@@ -103,7 +104,10 @@ test("generated reference actions exist only for supported files and explain exp
     );
   assert.match(render("image/png"), /Refine this image/);
   assert.match(render("video/mp4"), /Use as reference/);
-  assert.doesNotMatch(render("image/gif"), /Refine this image|Use as reference/);
+  assert.doesNotMatch(
+    render("image/gif"),
+    /Refine this image|Use as reference/,
+  );
   assert.match(
     render("image/png", "2000-01-01T00:00:00Z"),
     /disabled=""[^>]+title="This media link has expired/,
@@ -112,4 +116,16 @@ test("generated reference actions exist only for supported files and explain exp
     render("video/mp4", undefined, "Use up to 4 references"),
     /disabled=""[^>]+title="Use up to 4 references/,
   );
+});
+
+test("only a transient preview failure offers media retry", () => {
+  let retried = false;
+  const retry = () => {
+    retried = true;
+  };
+  const render = (issue?: string) =>
+    renderToStaticMarkup(createElement(MediaFailure, { issue, retry }));
+  assert.match(render(), /Retry media load/);
+  assert.doesNotMatch(render("Expired link"), /Retry media load/);
+  assert.equal(retried, false);
 });

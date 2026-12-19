@@ -10,6 +10,7 @@ import type {
   AgentOutputItem,
 } from "@fal-ai/client";
 import type { Snapshot, Turn } from "../src/types.js";
+import { historyPeriod, historyPreview } from "../src/HistoryPreview.js";
 import { AgentOutput } from "../src/AgentOutput.js";
 import { orderedOutput } from "../src/output.js";
 import { reconcileSnapshot, restoreHistory } from "../src/recovery.js";
@@ -100,10 +101,11 @@ const turn = (state: Snapshot): Turn => ({
   key: crypto.randomUUID(),
   snapshot: state,
 });
-function render(state: Snapshot, disabled = false) {
+function render(state: Snapshot, disabled = false, observing = false) {
   return renderToStaticMarkup(
     createElement(AgentOutput, {
       snapshot: state,
+      observing,
       inputDisabled: disabled,
       disabled: false,
       onAnswer: () => assert.fail("render must not answer"),
@@ -306,6 +308,27 @@ test("hydrated artifacts render in output position, and metadata-only legacy sna
   assert.equal(render(legacy).split("<img").length - 1, 1);
 });
 
+test("workspace policy disables Agent clarification and approval without disabling refresh", () => {
+  const state = snapshot([question, approval, artifact]);
+  state.pending = [question, approval];
+  const html = renderToStaticMarkup(
+    createElement(AgentOutput, {
+      snapshot: state,
+      inputDisabled: false,
+      disabled: false,
+      agentAllowed: false,
+      onAnswer: () => assert.fail("render must not answer"),
+      onRefresh: () => assert.fail("render must not fetch"),
+    }),
+  );
+  assert.match(html, /<button[^>]+disabled[^>]*>[^<]*Approve/);
+  assert.match(html, /<button[^>]+disabled[^>]*>[^<]*Decline/);
+  assert.match(html, /<button[^>]+disabled[^>]*>[^<]*Continue/);
+  const refresh = html.match(/<button[^>]*>Refresh media links/);
+  assert.ok(refresh);
+  assert.doesNotMatch(refresh[0], /disabled/);
+});
+
 test("ordered input controls restore saved clarification and approval decisions", () => {
   const state = snapshot([question, approval]);
   state.pending = [question, approval];
@@ -465,4 +488,74 @@ test("mixed outcomes retain failed operations and the linked image after complet
     render(snapshot([{ ...artifact, produced_by: "op-id" }])),
     /Produced by op-id/,
   );
+});
+
+test("generation motion requires an observed active operation and retains real progress", () => {
+  const state = snapshot([operation]);
+  const live = render(state, false, true);
+  assert.match(live, /data-live="true"/);
+  assert.match(live, /max="2" value="1"/);
+  assert.match(live, /Lighting pass/);
+  assert.match(live, /<summary>Operation ID<\/summary>/);
+  assert.doesNotMatch(render(state), /data-live="true"/);
+  assert.doesNotMatch(
+    render({ ...state, status: "completed" }, false, true),
+    /data-live="true"/,
+  );
+});
+
+test("only one active generation surface, never over a returned result", () => {
+  const ongoing = snapshot([operation, { ...operation, id: "second" }]);
+  assert.equal(
+    render(ongoing, false, true).match(/data-stage="true"/g)?.length,
+    1,
+  );
+  assert.doesNotMatch(
+    render(snapshot([operation, artifact]), false, true),
+    /data-stage="true"/,
+  );
+  assert.doesNotMatch(render(ongoing), /class="exposure"/);
+});
+test("history picks recent usable images, preferring the provider thumbnail", () => {
+  const thumb = {
+    ...artifact.files![0],
+    role: "thumbnail" as const,
+    url: "https://example.com/small.jpg",
+  };
+  const withPreview = { ...artifact, files: [...artifact.files!, thumb] };
+  const unusable = {
+    ...artifact,
+    files: [
+      { ...thumb, url_expires_at: "2001-01-01T00:00:00Z" },
+      { ...thumb, url: "http://example.com/unsafe" },
+    ],
+  };
+  const chat = {
+    id: "c",
+    title: "Sketch",
+    updated: 0,
+    turns: [turn(snapshot([withPreview])), turn(snapshot([unusable]))],
+  };
+  assert.equal(historyPreview(chat), thumb.url);
+  assert.equal(
+    historyPreview({ ...chat, turns: chat.turns.slice(1) }),
+    undefined,
+  );
+  assert.equal(
+    historyPreview({ ...chat, turns: [turn(snapshot([artifact]))] }),
+    artifact.files![0].url,
+  );
+});
+test("history sections use local dates across month boundaries", () => {
+  const now = new Date(2026, 0, 1, 0, 1);
+  assert.equal(historyPeriod(now.getTime(), now), "Today");
+  assert.equal(
+    historyPeriod(new Date(2025, 11, 31, 23, 59).getTime(), now),
+    "Yesterday",
+  );
+  assert.equal(
+    historyPeriod(new Date(2025, 11, 27).getTime(), now),
+    "Past week",
+  );
+  assert.equal(historyPeriod(0, now), "Earlier");
 });

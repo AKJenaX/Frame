@@ -246,6 +246,63 @@ test("one malformed conversation cannot erase valid stored conversations", () =>
   );
   assert.equal(restored[0].turns[0].key, good.turns[0].key);
 });
+test("a damaged turn cannot hide a valid sibling or its own accepted identity", () => {
+  const accepted = { ...turn(), acceptedId: "resp_accept" };
+  const damagedAgent = {
+    ...turn(),
+    id: "damaged-agent",
+    references: null,
+    snapshot: { id: "resp_damaged" },
+  };
+  const damagedModel = {
+    ...turn(),
+    id: "damaged-model",
+    mode: "model",
+    modelTask: { id: "queued-id", kind: "image" },
+  };
+  const [chat] = restoreHistory(
+    JSON.stringify([
+      {
+        id: "chat",
+        title: "Mixed history",
+        turns: [accepted, null, damagedAgent, damagedModel],
+      },
+    ]),
+  );
+  assert.deepEqual(
+    chat.turns.map((t) => recoveryAction(t)),
+    ["refresh", "refresh", "refresh"],
+  );
+  assert.deepEqual(
+    chat.turns.map((t) => t.acceptedId ?? t.modelTask?.id),
+    ["resp_accept", "resp_damaged", "queued-id"],
+  );
+  assert.equal(chat.turns[0].key, accepted.key);
+});
+
+test("preventing Agent execution redirects saved answer recovery to a read", () => {
+  const state = snapshot();
+  const original = {
+    ...turn(),
+    snapshot: state,
+    savedAnswer: { responseId: state.id, body },
+  };
+  assert.equal(recoveryAction(original), "answer");
+  assert.equal(recoveryAction(original, false), "refresh");
+  const waiting = snapshot();
+  waiting.fal.phase = "waiting_for_input";
+  waiting.pending = [{ id: "question_original" } as never];
+  assert.equal(
+    recoveryAction({ ...turn(), snapshot: waiting }, false),
+    "refresh",
+  );
+  assert.equal(
+    recoveryAction({ ...turn(), acceptedId: state.id }, false),
+    "refresh",
+  );
+  assert.equal(recoveryAction({ ...turn(), snapshot: state }, false), "resume");
+});
+
 test("unavailable legacy session storage preserves current history and saved commands", () => {
   const pending = snapshot();
   pending.pending = [{ id: "question" } as never];

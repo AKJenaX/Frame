@@ -1,0 +1,513 @@
+/* The scene keeps its own layout and palette. */
+.app .composer {
+  border-radius: 20px;
+  padding: 14px 17px 13px;
+  background:
+    linear-gradient(115deg, #232225, #1c1c1f 74%) padding-box,
+    linear-gradient(135deg, #706058, #373739 44%, #4c4949) border-box;
+  border: 1px solid transparent;
+  box-shadow:
+    0 12px 34px #0003,
+    inset 0 1px #ffffff06;
+}
+.app .composer:focus-within {
+  border-color: #d39b78;
+  box-shadow:
+    0 0 0 3px #ffb18514,
+    0 12px 30px #0003;
+}
+.generation-mode .pick-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.writing-area {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 1px 2px;
+}
+.writing-area > svg {
+  flex: none;
+  margin-top: 7px;
+  color: #ffc7a3;
+}
+.app .composer .writing-area textarea {
+  min-width: 0;
+  flex: 1;
+  padding-inline: 0;
+  line-height: 1.45;
+  letter-spacing: -0.012em;
+  outline: none;
+  box-shadow: none;
+}
+.character-count {
+  color: #b1aead;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  padding-top: 8px;
+}
+.composer .composer-tools {
+  padding-top: 8px;
+}
+.composer-tools .row {
+  flex: 1;
+  min-width: 0;
+}
+.composer .composer-tools .attachment-button,
+.composer .composer-tools .icon-button,
+.pick-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 37px;
+  padding: 0 12px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #eae7e4;
+  background: #ffffff06;
+  border: 1px solid #ffffff20;
+  box-shadow: inset 0 1px #fff1;
+}
+.composer .composer-tools .icon-button {
+  width: 37px;
+  padding: 0;
+}
+.composer-tools .icon-button[aria-expanded="true"],
+.pick-trigger[aria-expanded="true"] {
+  color: #ffd2b5;
+  background: #392e28;
+  border-color: #8e6954;
+}
+.composer .composer-tools .generation-mode {
+  margin: 0 0 0 auto;
+  gap: 7px;
+}
+.picker {
+  max-width: 100%;
+  min-width: 0;
+}
+.picker .pick-trigger {
+  max-width: 100%;
+  font-size: 13px;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.pick-trigger span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pick-trigger svg:last-child {
+  color: #b2afae;
+}
+.tool-divider {
+  display: none;
+}
+.pick-menu,
+.studio-tip {
+  position: fixed;
+  z-index: 80;
+  border: 1px solid #494648;
+  border-radius: 16px;
+  color: #fff9f5;
+  background: #242326;
+  box-shadow:
+    0 16px 42px #0008,
+    inset 0 1px #ffffff0c;
+  animation: control-in 0.16s ease-out;
+}
+.pick-menu {
+  width: min(310px, calc(100vw - 38px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+}
+.menu-group {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #bfb9b7;
+  padding: 9px 10px;
+}
+.pick-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  border-radius: 10px;
+  padding: 10px;
+  color: #f4efed;
+  background: none;
+  text-align: left;
+  font-size: 14px;
+}
+.pick-menu button small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #c5bfbd;
+}
+.pick-menu button[aria-checked="true"] {
+  background: #49372e;
+  color: #ffd3b9;
+}
+.pick-menu button:focus-visible {
+  outline: 2px solid #ffbf96;
+  outline-offset: -2px;
+}
+.studio-tip {
+  max-width: min(300px, 90vw);
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 8px 12px;
+  pointer-events: none;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+.app .composer .send:not(.stop) {
+  height: 40px;
+  padding: 0 18px;
+  box-shadow: inset 0 1px #ffffff59;
+  background: linear-gradient(130deg, #ffddc0, #ffb082);
+  color: #24160d;
+  transition:
+    transform 0.16s,
+    box-shadow 0.16s;
+}
+.app .composer .send:not(.stop):disabled {
+  background: #494343;
+  color: #e4d5ce;
+  box-shadow: inset 0 1px #ffffff12;
+}
+.app .composer .send:not(.stop):enabled:hover {
+  box-shadow: 0 3px 12px #ffa67633;
+  transform: translateY(-1px);
+}
+.brief-notes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 10px;
+  margin: 10px 4px 0;
+}
+.brief-notes .policy-note,
+.brief-notes .composer-hint {
+  margin: 0;
+  padding: 0;
+  color: #bcb7b4;
+  line-height: 1.45;
+}
+.brief-notes .policy-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #ddc5b6;
+  grid-column: 1;
+}
+.policy-note svg {
+  flex: none;
+}
+.brief-notes .composer-hint {
+  display: contents;
+}
+.brief-notes .composer-hint > span:first-child {
+  grid-column: 1;
+}
+.brief-notes .composer-hint > span:last-child {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  color: #ada8a6;
+}
+.brief-notes kbd {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  vertical-align: middle;
+  border-radius: 5px;
+  border: 1px solid #413f41;
+  padding: 1px 5px;
+  font: inherit;
+  color: #d6d1cd;
+  background: #1a191c;
+}
+.composer .reference-card,
+.thread .reference-card,
+.composer .url-form {
+  background: #151518;
+  border-color: #434042;
+  box-shadow: none;
+}
+.composer .url-form :is(input, select) {
+  border-color: #474445;
+  background: #222124;
+  color: #f9f4ef;
+}
+.composer .url-form button {
+  background: #ffceb2;
+  color: #281b13;
+  border: 0;
+}
+.app .inspirations .prompt-card img {
+  object-position: center 47%;
+}
+.app .inspirations .prompt-card {
+  box-shadow: inset 0 0 0 1px #fff2;
+  isolation: isolate;
+}
+.app .inspirations .gallery-caption {
+  font-size: 15px;
+  letter-spacing: -0.015em;
+  background: linear-gradient(transparent, #090809ce);
+  padding: 48px 16px 13px;
+}
+.gallery-caption svg {
+  width: 29px;
+  height: 29px;
+  padding: 6px;
+  border-color: #ffffff66;
+  background: #18151957;
+}
+.gallery-title span {
+  color: #bab5b2;
+}
+.thread .assistant-heading {
+  gap: 10px;
+  color: #fff3ec;
+}
+.thread .brand-icon {
+  background: #3a2c24;
+  color: #ffc499;
+  border: 1px solid #594134;
+}
+.thread .assistant-heading small,
+.thread .diagnostic,
+.thread .operation-id {
+  color: #afa9aa;
+}
+.thread .status {
+  text-transform: none;
+  line-height: 1.5;
+  letter-spacing: 0;
+  font-size: 14px;
+}
+.thread .status .pulse {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #ffc59740;
+  border-top-color: #ffc597;
+  border-radius: 50%;
+  animation: turn-indicator 1s linear infinite;
+  box-shadow: none;
+}
+.thread .status .pulse:before,
+.thread .status .pulse:after {
+  display: none;
+}
+.thread .operation {
+  font-size: 14px;
+  border-radius: 14px;
+  align-items: flex-start;
+  padding: 15px;
+  overflow-wrap: anywhere;
+}
+.thread .operation small {
+  font-size: 12px;
+  color: #c6c1c1;
+}
+.thread .operation[data-state="failed"] > span {
+  background: #492b2e;
+  color: #ffadab;
+}
+.thread .operation[data-state="failed"] small:first-of-type {
+  color: #ffc7c2;
+}
+.thread .operation[data-state="in_progress"] > span {
+  background: #382b24;
+  color: #ffcca6;
+}
+.thread .operation[data-state="in_progress"] > span svg {
+  animation: turn-indicator 1s linear infinite;
+}
+.operation progress {
+  display: block;
+  accent-color: #ffc198;
+  height: 7px;
+  margin: 9px 0;
+  width: min(330px, 100%);
+}
+.thread .operation .operation-id {
+  font-family: monospace;
+  color: #aaa5a6;
+  font-size: 11px;
+}
+.thread .result,
+.thread .sample-art {
+  padding: 6px;
+  border-radius: 19px;
+  box-shadow: 0 12px 34px #0003;
+}
+.thread .result img[data-loaded="false"] {
+  background: #211f22;
+}
+.thread .result .image-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  color: #dcc4b5;
+}
+.thread .media-bar {
+  padding: 8px 11px;
+  font-size: 13px;
+  color: #c9c4c0;
+  flex-wrap: wrap;
+}
+.thread .media-bar a,
+.thread .result-context summary {
+  color: #ffcfb0;
+}
+.thread .result-context {
+  font-size: 13px;
+  border-color: #403b39;
+  margin: 0 11px 12px;
+}
+.thread .result-reference-action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 0 11px 10px;
+}
+.thread .result-reference-action small {
+  color: #d8beb3;
+  line-height: 1.4;
+}
+.thread .secondary {
+  border-radius: 10px;
+  background: #29272a;
+  color: #f2eeea;
+  border-color: #4b4748;
+  box-shadow: none;
+}
+.thread .sample-banner {
+  border-radius: 12px;
+  font-size: 13px;
+  color: #dfc8ba;
+}
+.thread .sample-art img {
+  height: auto;
+  max-height: 54svh;
+  object-fit: contain;
+  background: #111;
+}
+.thread .sample-actions {
+  color: #d7c6bb;
+}
+.thread .error,
+.composer ~ .error {
+  border-radius: 12px;
+  border-color: #884a46;
+  background: #361f21;
+  color: #ffd1c9;
+}
+@keyframes turn-indicator {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes control-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+@media (max-width: 1000px) {
+  .brief-notes {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+  }
+  .brief-notes .composer-hint > span:last-child {
+    text-align: left;
+  }
+  .app .composer-tools .row {
+    gap: 6px;
+  }
+  .composer .composer-tools .generation-mode {
+    margin-left: 0;
+  }
+}
+@media (max-width: 760px) {
+  .app .composer {
+    padding: 11px 10px;
+    border-radius: 16px;
+  }
+  .app .writing-area {
+    gap: 8px;
+  }
+  .app .writing-area > svg {
+    width: 15px;
+  }
+  .app .writing-area .character-count {
+    display: none;
+  }
+  .app .composer .writing-area textarea {
+    font-size: 16px;
+    min-height: 68px;
+  }
+  .app .composer-tools {
+    gap: 6px;
+  }
+  .app .composer .composer-tools .attachment-button,
+  .app .composer .composer-tools .icon-button {
+    width: 37px;
+    height: 39px;
+    padding: 0;
+  }
+  .app .composer .pick-trigger svg:last-child {
+    display: block;
+  }
+  .app .composer .pick-trigger {
+    gap: 4px;
+    padding: 0 5px;
+    min-height: 39px;
+    font-size: 12px;
+  }
+  .app .composer .send:not(.stop) {
+    padding: 0;
+    min-width: 40px;
+  }
+  .app .composer .generation-mode {
+    gap: 3px;
+  }
+  .app .composer .generation-mode:has(.picker:nth-child(2)) {
+    flex-basis: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 0.83fr) minmax(0, 1.17fr);
+  }
+  .app
+    .composer
+    .generation-mode:has(.picker:nth-child(2))
+    .pick-trigger
+    svg:first-child {
+    display: none;
+  }
+  .brief-notes {
+    margin: 10px 2px 0;
+  }
+  .app .inspirations .gallery-caption {
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-tip,
+  .thread .status .pulse,
+  .thread .operation[data-state="in_progress"] > span svg {
+    animation: none;
+  }
+}

@@ -1,11 +1,12 @@
 import type { MetricTurn } from "./execution-metrics";
 import { Fragment } from "react";
-import { Check, Sparkles } from "lucide-react";
+import { Check, CircleAlert, LoaderCircle, Sparkles } from "lucide-react";
 import type { AgentAnswer, AgentInputRequest } from "@fal-ai/client";
 import type { AnswerCommand, Snapshot } from "./types";
 import { active } from "./recovery";
 import { agentStatus, orderedOutput } from "./output";
 import { ArtifactCards, MediaResults, type UseReference } from "./MediaResults";
+import { Exposure } from "./Exposure";
 import { Questions } from "./Questions";
 
 function fallback(value: unknown, description: string) {
@@ -20,22 +21,26 @@ function fallback(value: unknown, description: string) {
 
 export function AgentOutput({
   metricTurn,
+  observing = false,
   snapshot,
   prompt,
   onAnswer,
   saved,
   inputDisabled,
+  agentAllowed = true,
   onRefresh,
   disabled,
   onUseReference,
   reuseDisabledReason,
 }: {
+  observing?: boolean;
   metricTurn?: MetricTurn;
   snapshot: Snapshot;
   prompt?: string;
   onAnswer: (request: AgentInputRequest, answer: AgentAnswer) => void;
   saved?: AnswerCommand;
   inputDisabled: boolean;
+  agentAllowed?: boolean;
   onRefresh: () => void;
   disabled: boolean;
   onUseReference?: UseReference;
@@ -43,7 +48,23 @@ export function AgentOutput({
 }) {
   const output = orderedOutput(snapshot);
   const status = agentStatus(snapshot, output);
+  const live = observing && active(snapshot);
   const reported = new Set(snapshot.output.map((item) => item.id));
+  const stage =
+    live &&
+    !output.some(
+      (item) =>
+        item.type === "fal.artifact" &&
+        item.files?.some((file) => file.role !== "thumbnail"),
+    )
+      ? output.find(
+          (item) =>
+            item.type === "fal.operation" &&
+            reported.has(item.id) &&
+            item.status === "in_progress" &&
+            item.kind === "generation",
+        )
+      : undefined;
   const linked = new Map<string, string[]>();
   for (const op of output) {
     if (op.type !== "fal.operation") continue;
@@ -60,7 +81,7 @@ export function AgentOutput({
         data-state={snapshot.status}
         data-failures={status.failed > 0}
       >
-        <span className={active(snapshot) ? "pulse" : ""} />
+        <span className={live ? "pulse" : ""} />
         {status.label}
       </div>
       {output.map((item) => (
@@ -81,14 +102,29 @@ export function AgentOutput({
               ),
             )
           ) : item.type === "fal.operation" ? (
-            <div className="operation" data-state={item.status}>
+            <div
+              className="operation"
+              data-state={item.status}
+              data-stage={stage === item}
+              data-live={
+                live &&
+                reported.has(item.id) &&
+                item.status === "in_progress" &&
+                item.kind === "generation"
+              }
+            >
               <span>
                 {item.status === "completed" ? (
                   <Check size={15} />
+                ) : item.status === "failed" ? (
+                  <CircleAlert size={16} />
+                ) : item.status === "in_progress" ? (
+                  <LoaderCircle size={16} />
                 ) : (
                   <Sparkles size={15} />
                 )}
               </span>
+              {stage === item && <Exposure />}
               <div>
                 {item.name}
                 <small>
@@ -99,19 +135,36 @@ export function AgentOutput({
                     : ""}
                   {item.error ? ` · ${item.error.message}` : ""}
                 </small>
-                <small className="operation-id">Operation {item.id}</small>
+                {item.progress &&
+                  typeof item.progress.total === "number" &&
+                  item.progress.total > 0 &&
+                  item.progress.completed >= 0 &&
+                  item.progress.completed <= item.progress.total && (
+                    <progress
+                      aria-label={item.name}
+                      max={item.progress.total}
+                      value={item.progress.completed}
+                    />
+                  )}
+                <details className="trace">
+                  <summary>Operation ID</summary>
+                  <small className="operation-id">Operation {item.id}</small>
+                </details>
               </div>
             </div>
           ) : item.type === "fal.artifact" ? (
             <>
-              <small className="operation-id">
-                Artifact {item.id}
-                {item.produced_by
-                  ? " · Produced by " + item.produced_by
-                  : linked
-                      .get(item.id)
-                      ?.map((id) => " · Linked operation " + id)}
-              </small>
+              <details className="trace">
+                <summary>Artifact details</summary>
+                <small className="operation-id">
+                  Artifact {item.id}
+                  {item.produced_by
+                    ? " · Produced by " + item.produced_by
+                    : linked
+                        .get(item.id)
+                        ?.map((id) => " · Linked operation " + id)}
+                </small>
+              </details>
               <ArtifactCards
                 metricTurn={metricTurn}
                 artifacts={[item]}
@@ -124,7 +177,7 @@ export function AgentOutput({
                   <p className="result-warning">
                     {status.failed}{" "}
                     {status.failed === 1 ? "operation" : "operations"} failed in
-                    this response. See details above.
+                    this response. See operation details.
                   </p>
                 )}
             </>
@@ -138,7 +191,7 @@ export function AgentOutput({
                 <Questions
                   request={pending}
                   onAnswer={(answer) => onAnswer(pending, answer)}
-                  disabled={inputDisabled}
+                  disabled={inputDisabled || !agentAllowed}
                   saved={saved}
                 />
               ) : (

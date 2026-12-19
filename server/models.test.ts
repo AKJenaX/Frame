@@ -17,6 +17,8 @@ import {
   isEditingModel,
   modelRequestBody,
   modelSubmission,
+  modelCorrection,
+  preserveModelArtifacts,
   taskPath,
 } from "../src/model.js";
 import {
@@ -43,11 +45,62 @@ const turn = (): Turn => ({
   modelKind: "image",
   id: "turn",
 });
+test("a confirmed rejection restores the edit draft and cannot replay the old submission", () => {
+  const rejected: Turn = {
+    ...turn(),
+    modelKind: "nano-banana-edit",
+    references: [editReference],
+    modelSubmissionStarted: true,
+    modelSubmissionRejected: true,
+    error: "Rejected",
+  };
+  const [restored] = restoreHistory(
+    JSON.stringify([{ id: "chat", title: "Edit", turns: [rejected] }]),
+  )[0].turns;
+  assert.equal(unresolved(restored), false);
+  assert.equal(recoveryAction(restored), undefined);
+  assert.throws(() => modelSubmission(restored), /new submission/);
+  assert.deepEqual(modelCorrection(restored), {
+    prompt: rejected.prompt,
+    references: [editReference],
+    kind: "nano-banana-edit",
+  });
+  const uncertain = { ...restored, modelSubmissionRejected: undefined };
+  assert.equal(modelCorrection(uncertain), undefined);
+  assert.equal(unresolved(uncertain), true);
+  assert.equal(modelSubmission(uncertain).body, undefined);
+});
+
 const image = {
   images: [
     { url: "https://fixtures.invalid/image.jpeg", content_type: "image/jpeg" },
   ],
 };
+
+test("a failed refresh keeps the previous result and the new retrieval error", () => {
+  const task = {
+    mode: "model",
+    id: "existing-task",
+    kind: "image",
+    model: MODEL_IDS.image,
+    status: "COMPLETED",
+    logs: [],
+    artifacts: normalizeModelResult("image", "existing-task", image),
+  } as const;
+  const previous = { ...task, logs: [] };
+  const failed = {
+    ...previous,
+    artifacts: [],
+    error: { status: 502, message: "Result unavailable" },
+  };
+  assert.deepEqual(preserveModelArtifacts(previous, failed), {
+    ...failed,
+    artifacts: previous.artifacts,
+  });
+  const unrelated = { ...failed, id: "different-task" };
+  assert.equal(preserveModelArtifacts(previous, unrelated), unrelated);
+  assert.equal(preserveModelArtifacts(previous, previous), previous);
+});
 
 test("model command validates prompt, model selection, UUID and strict text-only references", () => {
   assert.equal(modelCommand.parse(command()).kind, "image");
@@ -189,6 +242,7 @@ test("HTTP submission and receipt recovery retain safe credit diagnostics on 403
       ]) {
         assert.equal(response.status, 403);
         const data = await response.json();
+        assert.equal(data.modelSubmissionRejected, true);
         assert.equal(data.diagnostic.category, "credits");
         assert.equal(data.diagnostic.operation, "submit");
         assert.equal(data.diagnostic.httpStatus, 403);
@@ -468,7 +522,9 @@ test("timed-out submission retains uncertain receipt and cannot cause another su
   await fixture(
     async (base, calls) => {
       const body = command();
-      assert.equal((await post(base, "/models", body)).status, 504);
+      const first = await post(base, "/models", body);
+      assert.equal(first.status, 504);
+      assert.equal((await first.json()).modelSubmissionRejected, undefined);
       assert.equal(
         (await fetch(base + `/models/submissions/${body.key}`)).status,
         504,

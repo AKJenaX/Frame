@@ -1,3 +1,5 @@
+import { modelChoices, Picker } from "../src/StudioControls.js";
+import { MODEL_IDS, isEditingModel, isModelKind } from "../src/model.js";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -9,7 +11,7 @@ import {
 } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { editReady } from "../src/references.js";
-import { StudioHero } from "../src/StudioHero.js";
+import { StudioHero, scenes } from "../src/StudioHero.js";
 import { PromptComposer } from "../src/PromptComposer.js";
 import { ConnectionDialog } from "../src/ConnectionDialog.js";
 import { ArtifactCards } from "../src/MediaResults.js";
@@ -105,9 +107,17 @@ test("image editing enables image attachment controls and excludes video inputs"
   assert.doesNotMatch(html, /video\/mp4|video\/webm/);
 });
 
-test("decorative studio sculpture has a static server-rendered shape without canvas, WebGL or asset loading", () => {
-  const html = renderToStaticMarkup(createElement(StudioHero));
+test("scene gallery initially renders local artwork with no renderer or submission", () => {
+  const html = renderToStaticMarkup(
+    createElement(StudioHero, {
+      disabled: false,
+      onUse: () => assert.fail("render must not load a draft"),
+    }),
+  );
   assert.match(html, /aria-hidden="true"/);
+  assert.match(html, /Use scene prompt/);
+  assert.match(html, /Next scene/);
+  assert.doesNotMatch(html, /3D layers|WebGL/);
   assert.match(html, /frame-back/);
   assert.match(html, /frame-front/);
   assert.match(html, /frame-core/);
@@ -328,10 +338,12 @@ test("studio styles disable motion on request and keep mobile editing in page fl
     css,
     /@media \(prefers-reduced-motion: reduce\)[^{]*\{[^}]*animation: none !important;[^}]*transition: none !important;/,
   );
-  assert.match(
-    css,
-    /@media \(max-width: 760px\)\s*\{\s*\.aperture-float\s*\{\s*animation: none/,
+  const art = readFileSync(
+    new URL("../src/artwork.css", import.meta.url),
+    "utf8",
   );
+  assert.match(art, /prefers-reduced-motion: no-preference/);
+  assert.match(art, /max-width: 760px/);
   assert.match(
     css,
     /\.bottom-composer\s*\{[^}]*position: static;[^}]*overflow: visible/,
@@ -384,13 +396,59 @@ test("only available, loaded images satisfy the edit requirement", () => {
     assert.equal(editReady([ref], [ref]), false);
 });
 
-test("aperture pauses outside the viewport and preview animation waits for loading", () => {
+test("scene motion pauses outside the viewport and preview animation waits for loading", () => {
   const css = readFileSync(
     new URL("../src/styles.css", import.meta.url),
     "utf8",
   );
-  assert.match(css, /\.aperture-float\s*\{[^}]*animation-play-state: paused/);
-  assert.match(css, /data-visible="true"[^}]*animation-play-state: running/);
+  const art = readFileSync(
+    new URL("../src/artwork.css", import.meta.url),
+    "utf8",
+  );
+  assert.match(art, /animation-play-state: paused/);
+  assert.match(art, /data-visible="true"[^}]*animation-play-state: running/);
   assert.match(css, /img\[data-loaded="false"\][^}]*aspect-ratio/);
   assert.match(css, /img\[data-loaded="true"\][^}]*animation: media-reveal/);
+});
+
+test("each scene has a distinct prompt and three local WebP layers", () => {
+  assert.equal(new Set(scenes.map((s) => s.prompt)).size, scenes.length);
+  for (const scene of scenes) {
+    assert.ok(scene.prompt.trim());
+    assert.equal(scene.layers.length, 3);
+    for (const layer of scene.layers) {
+      const bytes = readFileSync(
+        new URL("../public/inspiration/" + layer + ".webp", import.meta.url),
+      );
+      assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
+    }
+  }
+});
+
+test("the model menu preserves the complete allowlist and separates editors", () => {
+  assert.equal(modelChoices.length, 6);
+  assert.deepEqual(
+    new Set(modelChoices.map((c) => c.detail)),
+    new Set(Object.values(MODEL_IDS)),
+  );
+  for (const option of modelChoices) {
+    assert.ok(isModelKind(option.key));
+    assert.equal(
+      option.group,
+      isEditingModel(option.key) ? "Image editing" : "Text to image",
+    );
+  }
+});
+test("the mode picker respects the busy lock and never infers an unknown saved mode", () => {
+  const html = renderToStaticMarkup(
+    createElement(Picker, {
+      label: "Generation mode",
+      disabled: true,
+      value: "",
+      onChoose: () => assert.fail("no automatic mode change"),
+    }),
+  );
+  assert.match(html, /disabled=""/);
+  assert.match(html, /Choose mode/);
+  assert.doesNotMatch(html, /Creative agent|Direct model/);
 });

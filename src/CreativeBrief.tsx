@@ -1,0 +1,52 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Check, Copy } from "lucide-react";
+
+export function CreativeBrief({
+  prompt,
+  number,
+  children,
+}: {
+  number?: number;
+  prompt: string;
+  children?: ReactNode;
+}) {
+  const [feedback, setFeedback] = useState("");
+  useEffect(() => {
+    if (!feedback) return;
+    const timeout = window.setTimeout(() => setFeedback(""), 3000);
+    return () => window.clearTimeout(timeout);
+  }, [feedback]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setFeedback("Copied");
+    } catch {
+      setFeedback("Select the text to copy manually");
+    }
+  }
+  return (
+    <div className="user-message">
+      <div className="brief-heading">
+        <strong>
+          {number && (
+            <span className="brief-index">
+              {String(number).padStart(2, "0")}
+            </span>
+          )}
+          Your prompt
+        </strong>
+        <span role="status">{feedback}</span>
+        <button
+          type="button"
+          aria-label="Copy prompt"
+          data-hint="Copy prompt"
+          onClick={copy}
+        >
+          {feedback === "Copied" ? <Check size={15} /> : <Copy size={15} />}
+        </button>
+      </div>
+      <div className="brief-text">{prompt}</div>
+      {children}
+    </div>
+  );
+}

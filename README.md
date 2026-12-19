@@ -1,29 +1,55 @@
-# Frame — AI Creative Agent
+# Frame · AI creative studio
 
-Frame is a chat workspace for creators who describe a visual idea, supply references and iterate on the result. React and TypeScript provide the interface; Express keeps fal credentials on the server.
+Describe an image, bring a reference and refine the result in one conversation. Frame keeps the creative brief, progress, artwork and follow-up decisions together so you can return to a project without reconstructing it.
+
+[Quick start](#prerequisites-and-setup) · [Demo guide](DEMO.md) · [Product write-up](WRITEUP.md) · [Validation](VALIDATION.md)
 
 ## Screenshots
 
-**TODO before submission** — Capture the current V7 studio, conversation and mobile layout. The older images in `docs/screenshots/` predate V7. Label sample artwork as illustrative.
+![Frame V7 desktop studio with a mountain panorama, prompt composer and three inspiration cards](docs/screenshots/v7-studio.jpg)
 
-## Version 1 — implemented
+| Mobile studio | Direct model picker | Sample conversation |
+| :---: | :---: | :---: |
+| ![Mobile prompt and reference controls](docs/screenshots/v7-mobile.jpg) | ![Four text-to-image models and two editing models](docs/screenshots/v7-models.jpg) | ![Illustrative perfume campaign with an image preview and Try this prompt action](docs/screenshots/v7-sample.jpg) |
 
-- Primary fal Agent SDK integration: natural-language image/video creation and editing, ordered streamed replies, operations, questions and approvals.
-- Images as cards, playable video elements, reference upload/URL previews and generated-media reuse.
-- Browser-local conversations, exact saved Agent commands/answers, explicit recovery and remote cancellation controls.
-- Explicitly selected Model API fallback: four text-to-image models and two image-editing models on the GoStudio allowlist.
-- Visible empty/loading/error/media-expiry states; safe diagnostic status and stage; responsive dark studio and keyboard controls.
-- Clearly labelled illustrative sample; no fabricated generation in production.
+Captured from the V7 production build with a local health fixture. The gallery and sample use bundled artwork. No live generation was performed for these screenshots.
 
-**V7 is ready for local review.** Live verification of this release remains incomplete. See [validation evidence](VALIDATION.md).
+## Prerequisites and setup
 
-## Version 2 — priorities and user value
+Use **Node.js 22.22 or later** and npm. The built-in sample works without a fal key.
 
-1. Durable recovery and server-side history — keep work recoverable after browser data loss or a process restart.
-2. Budgets, cost summaries and rate limits — understand and control generation spend.
-3. Individual accounts and access boundaries — resume privately across devices without sharing a workspace.
-4. Searchable media library with durable copies — find results after provider URLs expire.
-5. Reusable creative recipes — repeat successful directions with less setup.
+```sh
+git clone --branch main https://github.com/AKJenaX/Frame.git
+cd Frame
+npm ci
+npm run dev
+```
+
+Open [Frame](http://127.0.0.1:5173). The Express API runs at [127.0.0.1:3001](http://127.0.0.1:3001) by default. Press Ctrl+C to stop both processes.
+
+### Try the studio without spending credits
+
+1. Open **Sample conversation** in the sidebar or mobile navigation.
+2. Inspect the perfume campaign artwork. Close the preview and select **Try this prompt** to load the brief into the composer.
+3. Edit the draft or choose another starting point from **Inspiration**. Leave it unsent.
+
+**Selecting a local file can upload it to fal before you press Send.** Skip file selection during the sample walkthrough. Attaching an HTTPS link does not upload a file.
+
+## Version 1 workflow
+
+| Task | How Frame handles it |
+| --- | --- |
+| Create | Start with a prompt, a scene or a gallery card. Choose **Creative agent** for conversational work or **Direct model** for a specific image endpoint. |
+| Follow progress | See streamed replies, operations, clarification questions and approval requests in order. Failed operations remain visible alongside successful results. |
+| Refine | Choose **Refine this image** on an eligible result, describe the change and press **Send**. Direct editing requires a compatible editing model. |
+| Review | Inspect images and play supported videos. Media loading is tracked separately from provider completion. |
+| Resume | Reopen conversations from browser history. Frame recovers accepted tasks by ID and filters damaged display records. |
+
+## V7 release and verification
+
+[V7 was merged into main](https://github.com/AKJenaX/Frame/commit/c51d7b72843f955b6acb379247e4f6178fef9dff). The release passed **166 automated tests**, both TypeScript checks and the production build.
+
+Chrome smoke tests used local fixtures at 1366, 1024, 390 and 360 px. The composer, model picker, references, gallery and sample passed at all four widths. At 1366 and 360 px, damaged Agent and Model history recovered by reading the original IDs without resubmission. No console errors or horizontal overflow were observed. Mobile checks used browser emulation.
 
 ## Live evidence and model restrictions
 
@@ -33,46 +59,42 @@ One earlier controlled Agent SDK response produced a real `fal-ai/flux/schnell` 
 
 Live iterative editing, video generation, provider uploads, billing, cancellation and direct queue execution remain unverified for V7.
 
-## Prerequisites and setup
+## Server configuration
 
-Project runtime: Node.js 22.22 or later and npm. SDK stays pinned to @fal-ai/client@1.11.0-alpha.4. Technologies: React 19, TypeScript, Express 5, Zod, Vite, tsx and Lucide. No database or individual-account system.
+For authorized live use, create a project-root `.env` from `.env.example` only if one does not already exist. Set `FAL_KEY` on the server and restart the backend. Inherited environment variables take precedence over the file. Never commit credentials or expose them through Vite.
 
-From the repository root on `frame/studio-v7`, run
-
-    npm ci
-    npm run dev
-
-The illustrative sample works without a key. For authorized live use only, create a root `.env` from `.env.example` if one does not already exist. Set the server variables locally and restart the backend. Open http://127.0.0.1:5173 (API: http://127.0.0.1:3001). Ctrl+C stops both development processes.
-
-| Variable         | Purpose                                                                                        |
-| ---------------- | ---------------------------------------------------------------------------------------------- |
-| FAL_KEY          | Server-only fal credential for authorized live use; never VITE_FAL_KEY                         |
-| PORT             | Backend port; default 3001                                                                     |
-| HOST             | Backend bind; default 127.0.0.1; public/container binds require a workspace token              |
-| FRAME_EXECUTION | Optional server policy. `both` (default), `agent`, `model` or `none`. Unknown values block new execution. |
-| APP_ACCESS_TOKEN | Required for production/shared/remote/proxied access; shared workspace gate, not user accounts |
-| NODE_ENV         | Set production on shared deployments; enables the mandatory access gate                        |
-
-Dotenv defaults to the project working directory's .env. An already inherited environment variable takes precedence by default. Restart after environment changes; Vite reloading alone does not prove the backend reloaded a key. Never publish environment files or credentials.
+| Variable | Purpose |
+| --- | --- |
+| `FAL_KEY` | Server-only fal credential for live operations. |
+| `FRAME_EXECUTION` | `both` (default), `agent`, `model` or `none`. Unknown values block new execution. This setting does not disable uploads. |
+| `HOST`, `PORT` | Express bind address and port. Defaults are `127.0.0.1` and `3001`. |
+| `APP_ACCESS_TOKEN` | Required for production, shared, remote or proxied access. One token gates a shared workspace. |
+| `NODE_ENV` | Set to `production` for shared deployments to require the access gate. |
 
 ## Commands
 
-    npm test
-    npx --no-install tsc --noEmit
-    npx --no-install tsc -p tsconfig.server.json --noEmit
-    npm run build
-    npm start
-
-Tests use synthetic SDK/queue methods and localhost fixtures, not fal. Build checks TypeScript, compiles the server to build/ and emits the client to dist/. npm start serves both at http://127.0.0.1:3001. Development requires the dev dependencies; production requires a completed build. Package and lockfile are included and unchanged.
+| Command | Purpose |
+| --- | --- |
+| `npm test` | Run synthetic SDK, queue and localhost tests. |
+| `npx --no-install tsc --noEmit` | Check the frontend. |
+| `npx --no-install tsc -p tsconfig.server.json --noEmit` | Check the server. |
+| `npm run build` | Check types, compile Express to `build/` and bundle the client to `dist/`. |
+| `npm start` | Serve the completed build and API together on port 3001 by default. |
 
 ## Execution modes and request lifecycle
 
-| Mode                               | Behavior                                                                                             | Boundaries                                                                                                                                                                       |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| fal Agent SDK (default)            | Express calls client.agent.responses.create, stream, answer, retrieve and cancel; hydrates artifacts | Provider context via previous_response_id; up to four supported references; questions/approvals; live account eligibility required                                               |
-| fal Model APIs (explicit fallback) | Express calls queue.submit, polls queue.status, then queue.result; supports queue.cancel             | Still images only. Prompts up to 2,000 characters. Image editing requires 1–4 image references. Requests run independently. |
+Frame uses React 19, TypeScript, Vite and Express 5 with `@fal-ai/client@1.11.0-alpha.4` pinned on the server.
 
-Selecting a mode does not submit. An Agent error never switches to Model mode. Every turn retains its origin; a Model request ID is never passed as an Agent response ID. Text-to-image takes only a prompt. Image editing accepts 1–4 JPEG, PNG or WebP references via the existing upload, HTTPS URL and result reuse controls. Remove attached references before sending a text-to-image prompt. Model requests do not use Agent conversation memory.
+| Mode | Request flow | Limits |
+| --- | --- | --- |
+| **Creative agent** (default) | The fal Agent SDK creates a response, streams snapshots and uses `previous_response_id` for follow-ups. | Supports questions, approvals and up to four references. The Agent chooses its operations. |
+| **Direct model** | Express submits to the fal queue, polls status and retrieves the result. | Independent still-image requests with prompts up to 2,000 characters. |
+
+Switching modes never submits a prompt. An Agent error never triggers an automatic fallback. Each turn retains its execution mode and provider ID.
+
+### Direct model allowlist
+
+Text-to-image takes a prompt alone. Editing requires one to four JPEG, PNG or WebP references from uploads, HTTPS links or eligible results.
 
 | Text-to-image | Image editing |
 | --- | --- |
@@ -83,14 +105,38 @@ Selecting a mode does not submit. An Agent error never switches to Model mode. E
 
 Saved Model API video results remain viewable in history. The Agent path can request video where authorized. Video is outside the six-model contract.
 
-    React composer -> persist exact body/key -> same-origin Express access gate
-      -> Agent routes -> client.agent -> NDJSON snapshots -> ordered thread/cards
-      -> Model routes -> fal queue -> status/result -> Model-labelled thread/cards
-      -> Upload route -> validated bytes -> fal storage (on file selection unless reused)
+```text
+React composer -> save command and key -> Express access gate
+  Agent  -> client.agent -> NDJSON snapshots -> ordered conversation
+  Model  -> fal queue -> status and result -> labelled media cards
+
+File selection -> local checks and reuse -> validated upload to fal storage if needed
+```
 
 Agent snapshots replace/update stable IDs rather than append duplicate aggregate text/media. Missing completed content can retain prior presentation with warnings. Questions remain interactive only when currently pending. Unknown blocks retain escaped fallback text; returned HTML is never executed.
 
-## Recovery, cancellation and errors
+## Version 2 — priorities and user value
+
+1. Durable recovery and server-side history — keep work recoverable after browser data loss or a process restart.
+2. Budgets, cost summaries and rate limits — understand and control generation spend.
+3. Individual accounts and access boundaries — resume privately across devices without sharing a workspace.
+4. Searchable media library with durable copies — find results after provider URLs expire.
+5. Reusable creative recipes — repeat successful directions with less setup.
+
+## Engineering notes
+
+### Source map and handoff
+
+- `server/index.ts` loads environment settings, constructs the SDK client and starts Express. `server/app.ts` handles routes, streaming and uploads.
+- `server/access.ts`, `server/execution.ts` and `server/validation.ts` control workspace access, execution policy and input checks. `server/projection.ts` prepares Agent snapshots.
+- `server/model-contract.ts` defines the six supported models. `server/models.ts` handles queue execution and recovery.
+- `src/main.tsx` coordinates the studio. `src/PromptComposer.tsx` and `src/ReferenceAttachments.tsx` handle input. `src/AgentOutput.tsx` and `src/MediaResults.tsx` present responses.
+- `src/history-writer.ts`, `src/recovery.ts`, `src/model.ts`, `src/output.ts` and `src/HistoryPreview.tsx` cover local checkpoints, recovery, ordered output and thumbnails.
+
+[One-page write-up](WRITEUP.md) · [Validation](VALIDATION.md) · [Pre-merge readiness](READINESS.md) · [Demo](DEMO.md) · [Checklist](CHECKLIST.md) · [Submission draft](SUBMISSION.md)
+
+<details>
+<summary>Recovery, cancellation and diagnostics</summary>
 
 Agent commands and answers are stored before dispatch and replay their original body and idempotency key. Before acceptance is known, Retry uses the saved command. Once an ID is saved, recovery reads or observes that execution even if the first snapshot is absent. Damaged output, artifact files and pending inputs are filtered while usable history survives. Pending submissions preserve the saved answer; stale decisions refresh current state rather than invent a replacement.
 
@@ -100,7 +146,10 @@ Model calls have a 30-second connection deadline; observation stops after 15 min
 
 401 authentication, generic 403 access denial, explicit 402 credit rejection, and 403 with recognizable credit/account-lock evidence have distinct fixed messages. Diagnostics retain status, source, operation, category and UUID request ID where available. Upstream bodies, credentials, headers, input and stacks are never echoed by the transport error mapper. Missing/invalid credentials and shared-token errors do not establish Agent authorization. Older saved generic messages remain historical; they are not reclassified without evidence.
 
-## References, media and persistence
+</details>
+
+<details>
+<summary>References, media and browser storage</summary>
 
 Agent uploads support JPEG, PNG, WebP, MP4 and WebM, up to 10 MiB decoded and four references per request. Empty/malformed/noncanonical base64, size and practical signature checks return 400/413. Checks are not full decoding or malware scanning. External URL references must use HTTPS; the server does not fetch arbitrary reference URLs itself. Selecting a local file initiates checking and, when necessary, a storage upload before Send. HTTPS links attach without a file upload. Send remains explicit. The four-reference limit is Frame's application policy. The Agent input type supports image and file content but does not establish a provider maximum of four.
 
@@ -118,7 +167,10 @@ Select the file again after a confirmed local or pre-storage rejection. If a req
 
 Media failures, missing files and expired links stay visible. Retry media load reuses the same URL; Refresh reads the existing response/result, not a new generation. Renewal is not guaranteed. History is local to the browser and origin (dev and production ports have separate histories). Clearing browser data loses it. Corrupt conversation structures are ignored; browser storage is not a database or backup. Blocked session storage no longer crashes startup; tokens can remain in page memory.
 
-## Security and deployment limits
+</details>
+
+<details>
+<summary>Security and deployment limits</summary>
 
 The execution policy gates Agent creation and answers (which can resume work) and new Model API submissions. Existing task reads, media refreshes and cancellation remain available with normal workspace access. It does not restrict the Agent's internal model choices. No automatic fallback occurs. Uploads are separate and still transfer files on selection.
 
@@ -128,15 +180,10 @@ FAL_KEY is server-only. Access checks run before body parsing; shared access wit
 
 Dockerfile builds a long-running Node service; pass secrets at runtime, not in an image. No deployment or Docker runtime test is claimed.
 
-## Source map and handoff
+</details>
 
-- `server/index.ts` loads environment settings, constructs the SDK client and starts Express. `server/app.ts` handles routes, streaming and uploads.
-- `server/access.ts`, `server/execution.ts` and `server/validation.ts` control workspace access, execution policy and input checks. `server/projection.ts` prepares Agent snapshots.
-- `server/model-contract.ts` defines the six supported models. `server/models.ts` handles queue execution and recovery.
-- `src/main.tsx` coordinates the studio. `src/PromptComposer.tsx` and `src/ReferenceAttachments.tsx` handle input. `src/AgentOutput.tsx` and `src/MediaResults.tsx` present responses.
-- `src/history-writer.ts`, `src/recovery.ts`, `src/model.ts`, `src/output.ts` and `src/HistoryPreview.tsx` cover local checkpoints, recovery, ordered output and thumbnails.
-
-[One-page write-up](WRITEUP.md) · [Validation](VALIDATION.md) · [Readiness](READINESS.md) · [Demo](DEMO.md) · [Checklist](CHECKLIST.md) · [Submission draft](SUBMISSION.md)
+<details>
+<summary>Local execution metrics, shared reads and history checkpoints</summary>
 
 ### Local execution measurements
 
@@ -164,3 +211,5 @@ Concurrent reads share work only within the same authorized workspace, route and
 The browser's `reconciliations` counter tracks full display merges. Repeated snapshots and cursor-only advances still count as received. The history writer keeps the existing storage format and writes original commands, identities, recovery transitions, questions and terminal states immediately. It batches ordinary progress over 250 ms and flushes on work completion, conversation switches, page hiding and unmount. Abrupt termination can lose unflushed intermediate progress. Resume using the saved task ID. History writer counters track serialization attempts and successful writes in memory only.
 
 Model observation still checks immediately, waits two seconds after each nonterminal result, and stops observing after the existing fifteen-minute deadline. Browser timer throttling and request latency can increase observed intervals. No provider queue time is inferred.
+
+</details>

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, RotateCcw } from "lucide-react";
 
 export function CreativeBrief({
   prompt,
@@ -54,7 +54,7 @@ export function CreativeBrief({
                 }
               }}
             >
-              Reuse prompt
+              <RotateCcw size={14} aria-hidden="true" /> Reuse prompt
             </button>
           )}
           <button

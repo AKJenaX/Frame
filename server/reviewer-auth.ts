@@ -1,6 +1,6 @@
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
-import { Router, urlencoded } from "express";
-import type { Response } from "express";
+import { Router, urlencoded, type Response } from "express";
+import { loginPage } from "./login-page.js";
 import { loopback } from "./access.js";
 
 const lifetime = 8 * 60 * 60 * 1000;
@@ -34,28 +34,6 @@ function credentials(env: NodeJS.ProcessEnv) {
   } catch {
     return;
   }
-}
-
-function loginPage(res: Response, status = 200, error = "") {
-  res.set({
-    "Content-Security-Policy":
-      "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
-    "X-Content-Type-Options": "nosniff",
-  });
-  return res
-    .status(status)
-    .type("html")
-    .send(
-      '<!doctype html><html lang="en"><meta charset="utf-8">' +
-        '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-        "<title>Reviewer login · Frame</title>" +
-        "<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#141315;color:#f9ede6;font:1rem system-ui}main{width:min(24rem,calc(100% - 4rem));margin:1rem;padding:1.5rem;border:1px solid #50423b;border-radius:1rem;background:#201c1c}h1{margin-top:0}label,input,button{display:block;width:100%;box-sizing:border-box}input,button{margin:.4rem 0 1rem;padding:.75rem;border:1px solid #8e776c;border-radius:.5rem;font:inherit}input{color:inherit;background:#171515}button{background:#f0c2a7;color:#211613;cursor:pointer}button:focus-visible,input:focus-visible{outline:2px solid #ffd2b4;outline-offset:3px}p{color:#ffd2b4}</style>" +
-        "<main><h1>Frame reviewer login</h1>" +
-        (error ? '<p role="alert">' + error + "</p>" : "") +
-        '<form method="post" action="/login"><label>Login ID<input name="username" autocomplete="username" required maxlength="128"></label>' +
-        '<label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="256"></label>' +
-        '<button type="submit">Log in</button></form></main></html>',
-    );
 }
 
 function verify(password: string, salt: Buffer, hash: Buffer) {
@@ -140,6 +118,12 @@ export function createReviewerAuth(env: NodeJS.ProcessEnv, now = Date.now) {
     }
     next();
   });
+  // Only these decorative layers are public. Keep the studio bundle gated.
+  for (const layer of ["dawn", "valley", "pass"]) {
+    router.get("/login/" + layer + ".webp", (_req, res) => {
+      res.sendFile(layer + ".webp", { root: "public/inspiration" });
+    });
+  }
   router.get("/login", (req, res) => {
     if (session(req.headers.cookie)) res.redirect(303, "/");
     else loginPage(res);

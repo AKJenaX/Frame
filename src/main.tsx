@@ -6,11 +6,13 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowUpRight,
+  Images,
   Plus,
   Sparkles,
   Check,
   RotateCcw,
   Menu,
+  LogOut,
   Settings2,
   History,
   PanelLeft,
@@ -1120,7 +1122,7 @@ function App() {
         <a
           className="brand"
           aria-label="Frame"
-          data-hint="Frame"
+          data-hint="Frame home"
           href="#"
           onClick={(e) => {
             e.preventDefault();
@@ -1144,11 +1146,13 @@ function App() {
         <button
           className="new-button"
           aria-label="New creation"
+          aria-current={!chat && !sample ? "page" : undefined}
           data-hint="New creation"
           onClick={newChat}
           disabled={busy || uploading}
         >
-          <Plus size={19} /> <span className="rail-label">New creation</span>
+          <Plus size={21} strokeWidth={2} />
+          <span className="rail-label">New creation</span>
         </button>
         <button
           className="demo-nav"
@@ -1164,7 +1168,7 @@ function App() {
             setError("");
           }}
         >
-          <BookOpen size={18} />{" "}
+          <BookOpen size={20} strokeWidth={1.75} />
           <span className="rail-label">Sample conversation</span>
         </button>
         <button
@@ -1178,7 +1182,7 @@ function App() {
               ?.focus();
           }}
         >
-          <History size={19} />
+          <History size={20} strokeWidth={1.75} />
         </button>
         <div className="recent-heading">
           <strong>
@@ -1241,15 +1245,23 @@ function App() {
                       <small>
                         {c.turns.length}{" "}
                         {c.turns.length === 1 ? "request" : "requests"}
+                        {Number.isFinite(new Date(c.updated).getTime()) && (
+                          <> · {new Date(c.updated).toLocaleTimeString([], {
+                            hour: "numeric",
+                            minute: "2-digit",
+                          })}</>
+                        )}
                       </small>
                     </span>
                   </button>
                 </React.Fragment>
               ))
           ) : (
-            <p className="history-empty">
-              Your conversations will appear here.
-            </p>
+            <div className="history-empty">
+              <Images size={22} aria-hidden="true" />
+              <strong>No conversations yet</strong>
+              <span>Your first request will appear here.</span>
+            </div>
           )}
         </div>
         <div className="sidebar-bottom">
@@ -1266,7 +1278,7 @@ function App() {
               Your workspace
               <small>Saved in this browser</small>
             </div>
-            <Settings2 size={17} />
+            <Settings2 size={19} strokeWidth={1.75} />
           </button>
         </div>
       </aside>
@@ -1315,14 +1327,26 @@ function App() {
               onClick={() => setShowToken(true)}
             >
               <i />
-              {connection.label === "Server configured"
-                ? "Studio settings"
-                : connection.label}
+              <span className="status-long">
+                {connection.label === "Server configured"
+                  ? "Studio settings"
+                  : connection.label}
+              </span>
+              <span className="status-short">
+                {sample
+                  ? "Sample"
+                  : connection.label === "Agent authorization failed"
+                    ? "Agent denied"
+                    : connection.label === "Server configured"
+                      ? "Settings"
+                      : "Setup needed"}
+              </span>
               <ArrowUpRight size={12} />
             </button>
             {reviewerLogin && (
               <form method="post" action="/logout">
                 <button className="reviewer-logout" type="submit">
+                  <LogOut size={15} aria-hidden="true" />
                   Log out
                 </button>
               </form>
@@ -1396,8 +1420,9 @@ function App() {
               {sample ? (
                 <>
                   <div className="sample-banner">
-                    Sample conversation · Illustrative artwork. No fal requests
-                    or charges.
+                    <BookOpen size={16} aria-hidden="true" />
+                    <strong>Sample conversation</strong>
+                    <span>Illustrative artwork. No fal requests or charges.</span>
                   </div>
                   <CreativeBrief prompt="Create a premium perfume campaign. Warm light, a sculptural setting, and a quiet kind of luxury." />
                   <div className="assistant-heading">
@@ -1798,7 +1823,7 @@ function App() {
                   ? "Previous mode unclear. Choose a mode before sending."
                   : mode === "model"
                     ? "One image per request. May use credits."
-                    : "Agent may use credits and choose models outside the six approved ones."}
+                    : "Agent may use credits and try models outside the six approved."}
             </small>
           }
           modelLabel={mode === "model" ? MODEL_IDS[modelKind] : undefined}

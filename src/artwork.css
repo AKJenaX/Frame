@@ -16,7 +16,10 @@ header {
 .app .sidebar {
   border-color: #29292d;
   box-shadow: none;
-  background: var(--sidebar);
+  background:
+    radial-gradient(ellipse 170px 185px at 0 0, #f4966314, transparent),
+    linear-gradient(175deg, #1e1b1e, var(--sidebar) 280px);
+  box-shadow: inset -1px 0 #ffffff04;
 }
 .app header {
   height: 56px;
@@ -37,6 +40,7 @@ header {
   box-shadow: none;
   color: #bfbbb7;
 }
+.status-short { display: none }
 .connection i {
   background: #f7be9c;
   box-shadow: none;
@@ -46,10 +50,52 @@ header {
 }
 .sidebar .new-button,
 .sidebar .new-button:hover {
-  background: #ffceb1;
-  color: #231812;
-  box-shadow: none;
+  background: linear-gradient(160deg, #ffdfc9, #ffb88e);
+  color: #291910;
+  box-shadow: inset 0 1px #fff9, inset 0 -1px #aa64385c, 0 4px 14px #0e080740;
   border: 0;
+}
+.app .sidebar .new-button:hover:enabled {
+  background: linear-gradient(160deg, #ffe9d9, #ffcca9);
+}
+.sidebar :is(.brand, .new-button, .demo-nav, .rail-history, .profile, .history-item):focus-visible {
+  outline: 2px solid #ffccab;
+  outline-offset: 3px;
+}
+.sidebar .history-item:focus-visible {
+  outline-offset: -2px;
+}
+.sidebar .profile .avatar {
+  color: #ffd4b5;
+  background: #ffbb9512;
+  border-color: #ffbb9533;
+  box-shadow: none;
+}
+.sidebar .profile:hover,
+.sidebar .demo-nav:hover:enabled {
+  background: #ffbb9512;
+  color: #ffdabf;
+}
+.sidebar .brand {
+  min-height: 44px;
+  border-radius: 12px;
+}
+.sidebar .mark i {
+  box-shadow: 1px 1px #a96140, inset 0 1px #ffedd6a6;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar .mark i {
+    transition: transform .28s ease-out;
+  }
+  .sidebar .brand:is(:hover, :focus-visible) .mark i:first-child {
+    transform: translateZ(-17px) rotate(6deg);
+  }
+  .sidebar .brand:is(:hover, :focus-visible) .mark i:last-child {
+    transform: translateZ(17px) rotate(-6deg);
+  }
+  .sidebar :is(.demo-nav, .rail-history, .profile, .history-item) {
+    transition: color .16s, background-color .16s, box-shadow .16s;
+  }
 }
 .mark i,
 .mark i:first-child,
@@ -67,7 +113,7 @@ header {
   .collapsed .sidebar {
     display: flex;
     width: 74px;
-    padding: 17px 0;
+    padding: 12px 0 18px;
     align-items: center;
     gap: 12px;
   }
@@ -76,7 +122,18 @@ header {
     width: calc(100% - 74px);
   }
   .collapsed .brand {
-    margin: 0 0 22px;
+    margin: 0 0 12px;
+    width: 44px;
+    justify-content: center;
+    position: relative;
+  }
+  .collapsed .brand::after {
+    content: "";
+    position: absolute;
+    bottom: -12px;
+    width: 38px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #ffcfad40, transparent);
   }
   .collapsed
     :is(
@@ -94,11 +151,41 @@ header {
     justify-content: center;
     gap: 0;
     margin: 0;
-    width: 42px;
-    height: 42px;
-    min-height: 42px;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    flex-shrink: 0;
     padding: 0;
     border-radius: 13px;
+  }
+  .collapsed .sidebar :is(.demo-nav, .rail-history, .profile) {
+    position: relative;
+    color: #d4cdcb;
+    background: #ffffff04;
+    border: 1px solid #ffffff0d;
+  }
+  .collapsed .sidebar .profile {
+    background: #ffffff07;
+    border-color: #ffffff1a;
+  }
+  .collapsed .sidebar .demo-nav {
+    margin-bottom: -5px;
+  }
+  .collapsed .sidebar .demo-nav[aria-current],
+  .collapsed .sidebar:has(.history-item.current) .rail-history {
+    color: #ffcca9;
+    background: #ffb48817;
+    box-shadow: inset 0 0 0 1px #ffbd9526;
+  }
+  .collapsed .sidebar .demo-nav[aria-current]::after,
+  .collapsed .sidebar:has(.history-item.current) .rail-history::after {
+    content: "";
+    position: absolute;
+    left: -15px;
+    height: 22px;
+    width: 3px;
+    border-radius: 0 4px 4px 0;
+    background: var(--accent);
   }
   .collapsed .sidebar-bottom {
     margin-top: auto;
@@ -109,18 +196,37 @@ header {
     width: 19px;
     height: 19px;
   }
-  .collapsed .sidebar .icon-button:hover,
-  .collapsed .sidebar .demo-nav:hover {
-    background: #ffffff0e;
+  .collapsed .sidebar :is(.rail-history, .demo-nav, .profile):is(:hover:enabled, :focus-visible) {
+    color: #ffd0b3;
+    background: #ffbb9517;
+    border-color: #ffbb9538;
   }
 }
-.welcome,
-.welcome-composer {
-  width: min(92%, 1160px);
+.app .welcome {
+  --gutter: max(5%, (100% - 1160px) / 2);
+  --overlap: clamp(38px, 5svh, 56px);
+  width: 100%;
   max-width: none;
 }
+.welcome > :is(.welcome-composer, .gallery-title, .inspirations) {
+  width: auto;
+  margin-inline: var(--gutter);
+}
 .welcome-composer {
-  width: 100%;
+  position: relative;
+}
+.welcome .intro-copy {
+  margin-left: var(--gutter);
+  padding-bottom: var(--overlap);
+  text-shadow: 0 3px 24px #120b17aa;
+}
+.welcome :is(.scene-switch, .load-art) {
+  right: var(--gutter);
+  background: #17141acc;
+  border-color: #fff3;
+}
+.welcome .load-art {
+  bottom: calc(var(--overlap) + 20px);
 }
 .intro-studio {
   isolation: isolate;
@@ -129,10 +235,10 @@ header {
   justify-content: flex-start;
   overflow: hidden;
   min-height: 0;
-  height: clamp(226px, min(23vw, 32svh), 350px);
-  border-radius: 22px;
-  margin: 8px 0 17px;
-  background: #1b1720;
+  height: calc(clamp(250px, 36svh, 395px) + var(--overlap));
+  border-radius: 0;
+  margin: 0 0 calc(-1 * var(--overlap));
+  background: var(--canvas);
 }
 .intro-studio:before,
 .intro-studio .studio-hero:after,
@@ -146,6 +252,19 @@ header {
   height: auto;
   perspective: none;
   isolation: isolate;
+  overflow: hidden;
+  border-radius: 0;
+}
+/* Bound the crop of the 2560 x 800 layers independently of viewport width. */
+@media (min-width: 761px) {
+  .intro-studio .studio-hero {
+    left: auto;
+    right: max(0px, 50% - 620px);
+    height: 100%;
+    aspect-ratio: 3.45;
+    max-width: 100%;
+    mask-image: linear-gradient(90deg, transparent, black 24% 90%, transparent);
+  }
 }
 .panorama,
 .panorama > div,
@@ -156,7 +275,7 @@ header {
 }
 .panorama > div {
   inset: -4%;
-  background-position: 66% 45%;
+  background-position: 66% 50%;
   background-size: cover;
   transform: translate(
     calc(var(--drift, 0) * var(--shift)),
@@ -176,10 +295,9 @@ header {
 .panorama:after {
   content: "";
   background:
-    linear-gradient(90deg, #0e0d18ed, #191524b3 23%, transparent 55%),
-    linear-gradient(0deg, #100e19ae, transparent 22%);
-  box-shadow: inset 0 0 0 1px #fff2;
-  border-radius: 22px;
+    linear-gradient(0deg, var(--canvas), transparent 25%),
+    linear-gradient(180deg, var(--canvas), transparent 12%),
+    linear-gradient(90deg, #100e19ed, #181321aa 24%, transparent 61%);
 }
 .intro-copy {
   padding: 0;
@@ -413,8 +531,7 @@ header {
     padding-bottom: 12px;
   }
   .intro-studio {
-    margin: 0 0 13px;
-    height: clamp(194px, 31svh, 248px);
+    height: calc(clamp(208px, 36svh, 288px) + var(--overlap));
   }
   .gallery-title {
     margin: 15px 0 10px;
@@ -422,15 +539,6 @@ header {
   .app header {
     height: 48px;
     min-height: 48px;
-  }
-  .panorama > div {
-    background-position: 66% 45%;
-  }
-  .panorama[data-scene="tidal"] .frame-core {
-    background-position: 66% 27%;
-  }
-  .panorama .frame-front {
-    background-position: 66% 59%;
   }
   .app .composer textarea:placeholder-shown {
     height: 50px;
@@ -440,15 +548,14 @@ header {
   }
 }
 @media (max-width: 760px) {
-  .welcome {
-    width: calc(100% - 28px);
+  .app .welcome {
+    --gutter: 14px;
+    --overlap: 24px;
   }
   .intro-studio {
-    height: 220px;
+    height: calc(232px + var(--overlap));
     flex-direction: row;
     align-items: flex-start;
-    border-radius: 16px;
-    margin: 2px 0 12px;
   }
   .intro-copy {
     margin: 24px 0 0 16px;
@@ -461,17 +568,22 @@ header {
     font-size: 12px;
     margin-top: 8px;
   }
+  .intro-studio .studio-hero {
+    bottom: 46px;
+  }
   .panorama > div {
-    background-position: 62% 50%;
+    background-position: 66% 50%;
     transform: none;
   }
   .panorama:after {
-    border-radius: 16px;
-    background: linear-gradient(90deg, #12101ce8, transparent 69%);
+    background:
+      linear-gradient(0deg, var(--canvas), transparent 20%),
+      linear-gradient(180deg, var(--canvas), transparent 22%),
+      linear-gradient(90deg, #12101ce8, transparent 72%);
   }
-  .load-art {
-    right: 10px;
-    bottom: 10px;
+  .welcome .load-art {
+    bottom: calc(var(--overlap) + 10px);
+    min-height: 40px;
     font-size: 11px;
   }
   .app .composer {
@@ -526,11 +638,11 @@ header {
   visibility: visible;
 }
 @media (max-width: 760px) {
-  .scene-switch {
-    left: 10px;
+  .welcome .scene-switch {
+    left: var(--gutter);
     right: auto;
     top: auto;
-    bottom: 10px;
+    bottom: calc(var(--overlap) + 10px);
     background: #12111bd9;
   }
   .scene-switch button {
@@ -560,8 +672,7 @@ header {
   .studio-hero {
     animation: scene-arrival 1.25s cubic-bezier(0.16, 0.76, 0.26, 1) both;
   }
-  .panorama[data-active="true"] .frame-back:before,
-  .panorama[data-active="true"] .frame-back:after {
+  .panorama[data-active="true"] .frame-back:before {
     content: "";
     position: absolute;
     pointer-events: none;
@@ -577,38 +688,9 @@ header {
       radial-gradient(ellipse 28% 8% at 70% 58%, #ffdccc38, transparent),
       radial-gradient(circle at 64% 51%, #ffc5993a, transparent 22%);
   }
-  .panorama[data-active="true"] .frame-back:after {
-    left: 61%;
-    width: 19%;
-    top: 68%;
-    bottom: 1%;
-    background:
-      repeating-linear-gradient(
-        0deg,
-        #ffdfb656 0,
-        transparent 2px,
-        transparent 6px
-      ),
-      radial-gradient(ellipse, #ffd08477, transparent 69%);
-    mask-image: radial-gradient(ellipse closest-side, #000, transparent);
-    animation-name: water-glint;
-    animation-duration: 6s;
-    animation-iteration-count: 4;
-  }
-  .panorama[data-scene="aurora"] .frame-back:after {
-    left: 57%;
-    filter: hue-rotate(150deg);
-  }
-  .panorama[data-scene="tidal"] .frame-back:after {
-    left: 66%;
-    top: 61%;
-  }
   .studio-hero[data-visible="true"]
     .panorama[data-active="true"]
-    .frame-back:before,
-  .studio-hero[data-visible="true"]
-    .panorama[data-active="true"]
-    .frame-back:after {
+    .frame-back:before {
     animation-play-state: running;
   }
   @keyframes scene-arrival {
@@ -629,16 +711,6 @@ header {
     to {
       transform: translateX(5%);
       opacity: 0.94;
-    }
-  }
-  @keyframes water-glint {
-    from {
-      transform: scaleX(0.78);
-      opacity: 0.35;
-    }
-    to {
-      transform: translateY(3px) scaleX(1.14);
-      opacity: 0.96;
     }
   }
 }

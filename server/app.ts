@@ -36,6 +36,29 @@ export function createApp(
     () => artifactMetrics.join("agent"),
   );
   app.disable("x-powered-by");
+  // The login renderer replaces this CSP with its per-response nonce policy.
+  // External HTTPS references are displayed as media only. API calls stay local.
+  app.use((_req, res, next) => {
+    res.set({
+      "Content-Security-Policy": [
+        "default-src 'none'",
+        "script-src 'self'",
+        "style-src 'self'",
+        "connect-src 'self'",
+        "img-src 'self' https:",
+        "media-src 'self' https:",
+        "font-src 'self'",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+      ].join("; "),
+      "X-Frame-Options": "DENY",
+      "X-Content-Type-Options": "nosniff",
+      // Keep Origin on same-origin login/logout POSTs, omit external referrers.
+      "Referrer-Policy": "same-origin",
+    });
+    next();
+  });
   const reviewer = createReviewerAuth(env);
   app.get(
     "/api/health",

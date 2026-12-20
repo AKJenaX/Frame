@@ -120,7 +120,7 @@ export function PromptComposer(props: Props) {
                 ? "Answer the question above to continue…"
                 : refining
                   ? "Keep the composition, soften the light…"
-                  : "Describe the image you want to create…"
+                  : "Describe your image…"
             }
             value={props.prompt}
             disabled={busy || waiting}
@@ -317,7 +317,7 @@ export function PromptComposer(props: Props) {
                   {props.modelEditing
                     ? "Edit with 1–4 images"
                     : "Up to 4 references"}{" "}
-                  · New files upload on selection
+                  · Files upload on selection
                 </summary>
                 <p>
                   {props.modelEditing

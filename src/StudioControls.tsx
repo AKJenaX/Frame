@@ -177,7 +177,12 @@ export function Picker({
               close();
             }}
           >
-            <span>
+            {!models && (
+              <span className="mode-symbol" aria-hidden="true">
+                {o.key === "agent" ? <Layers size={18} /> : <SlidersHorizontal size={18} />}
+              </span>
+            )}
+            <span className="choice-copy">
               {o.name}
               <small>{o.detail}</small>
             </span>
@@ -260,6 +265,7 @@ export function StudioHints() {
       const node = event.target.closest<HTMLElement>("[data-hint]");
       if (
         !node ||
+        node.querySelector(".rail-label")?.getClientRects().length ||
         (event instanceof PointerEvent && event.pointerType !== "mouse")
       )
         return;
@@ -309,8 +315,10 @@ export function StudioHints() {
     if (!target || !tip.current) return;
     const b = target.getBoundingClientRect(),
       t = tip.current;
-    const rail = !!target.closest(".sidebar");
-    const x = rail ? b.right + 10 : b.left + (b.width - t.offsetWidth) / 2;
+    const rail = target.closest(".sidebar");
+    const x = rail
+      ? rail.getBoundingClientRect().right + 12
+      : b.left + (b.width - t.offsetWidth) / 2;
     const y = rail
       ? b.top + (b.height - t.offsetHeight) / 2
       : b.top > t.offsetHeight + 12
@@ -326,7 +334,12 @@ export function StudioHints() {
   }, [target]);
   return target
     ? createPortal(
-        <div className="studio-tip" ref={tip} role="tooltip">
+        <div
+          className="studio-tip"
+          data-rail={!!target.closest(".sidebar")}
+          ref={tip}
+          role="tooltip"
+        >
           {target.dataset.hint}
         </div>,
         document.body,

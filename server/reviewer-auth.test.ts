@@ -58,6 +58,44 @@ const post = (body: URLSearchParams, cookie?: string, from = origin) => ({
 const login = (secret = password) =>
   new URLSearchParams({ username: "reviewer", password: secret });
 
+function checkHeaders(response: Response) {
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("referrer-policy"), "same-origin");
+  const directives = (response.headers.get("content-security-policy") ?? "")
+    .split("; ");
+  for (const directive of [
+    "default-src 'none'",
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+  ]) assert.ok(directives.includes(directive), directive);
+  return directives;
+}
+
+test("studio policy confines scripts and connections while allowing HTTPS media", async () => {
+  await serve(createApp(noProvider, env), async (base) => {
+    checkHeaders(await fetch(base + "/api/health"));
+    checkHeaders(await fetch(base + "/", { redirect: "manual" }));
+    checkHeaders(await fetch(base + "/login", post(login("wrong"))));
+    const accepted = await fetch(base + "/login", post(login()));
+    const cookie = accepted.headers.get("set-cookie")!.split(";")[0];
+    const response = await fetch(base + "/api/upload/session", {
+      headers: { Cookie: cookie },
+    });
+    assert.equal(response.status, 503); // No provider key in this fixture.
+    const policy = checkHeaders(response);
+    for (const directive of [
+      "script-src 'self'",
+      "style-src 'self'",
+      "connect-src 'self'",
+      "img-src 'self' https:",
+      "media-src 'self' https:",
+    ]) assert.ok(policy.includes(directive), directive);
+    assert.doesNotMatch(policy.join("; "), /unsafe-inline|unsafe-eval/);
+  });
+});
+
 test("production reviewer login gates the studio and API, with no provider key", async () => {
   const app = createApp(noProvider, {
     ...env,
@@ -70,8 +108,25 @@ test("production reviewer login gates the studio and API, with no provider key",
       assert.equal(denied.headers.get("location"), "/login");
       assert.equal(denied.headers.get("cache-control"), "no-store");
     }
+    assert.equal((await fetch(base + "/login/other.webp")).status, 405);
+    for (const layer of ["dawn", "valley", "pass"]) {
+      const image = await fetch(base + "/login/" + layer + ".webp");
+      assert.equal(image.headers.get("content-type"), "image/webp");
+      await image.arrayBuffer();
+    }
     const page = await fetch(base + "/login");
-    assert.match(await page.text(), /Frame reviewer login/);
+    checkHeaders(page);
+    const html = await page.text();
+    assert.match(html, /Frame reviewer login/);
+    const policy = page.headers.get("content-security-policy") ?? "";
+    const nonce = policy.match(/script-src 'nonce-([^']+)'/);
+    assert.ok(nonce);
+    assert.ok(html.includes('<script nonce="' + nonce[1] + '">'));
+    assert.ok(!policy.includes("unsafe-inline"));
+    assert.match(html, /<form method="post" action="\/login">/);
+    assert.match(html, /<button hidden type="button" class="reveal"/);
+    const next = await fetch(base + "/login");
+    assert.ok(!(await next.text()).includes(nonce[1]));
     assert.equal(
       (await (await fetch(base + "/api/health")).json()).reviewerLogin,
       true,

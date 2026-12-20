@@ -122,7 +122,8 @@
   width: min(310px, calc(100vw - 38px));
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 6px;
+  padding: 8px;
+  background: linear-gradient(155deg, #29262a, #19191c);
 }
 .menu-group {
   font-size: 11px;
@@ -138,13 +139,33 @@
   justify-content: space-between;
   width: 100%;
   border-radius: 10px;
-  padding: 10px;
+  gap: 12px;
+  padding: 12px;
   color: #f4efed;
   background: none;
   text-align: left;
   font-size: 14px;
 }
+.choice-copy {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+.pick-menu .mode-symbol {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 10px;
+  background: #ffffff0c;
+  border: 1px solid #ffffff17;
+}
+.pick-menu button:hover {
+  background: #ffffff0c;
+}
 .pick-menu button small {
+  font-weight: 400;
   display: block;
   margin-top: 4px;
   font-size: 12px;
@@ -152,7 +173,8 @@
   color: #c5bfbd;
 }
 .pick-menu button[aria-checked="true"] {
-  background: #49372e;
+  background: #ffbc951a;
+  box-shadow: inset 0 0 0 1px #ffc19c38;
   color: #ffd3b9;
 }
 .pick-menu button:focus-visible {
@@ -167,6 +189,29 @@
   pointer-events: none;
   border-radius: 9px;
   overflow-wrap: anywhere;
+}
+@media (min-width: 761px) {
+  .studio-tip[data-rail="true"] {
+    background: #ffe2ce;
+    color: #2b1d18;
+    font-weight: 600;
+    line-height: 18px;
+    padding: 6px 11px;
+    border: 0;
+    border-radius: 8px;
+    box-shadow: 0 4px 16px #08060838;
+  }
+  .studio-tip[data-rail="true"]::before {
+    content: "";
+    position: absolute;
+    left: -3px;
+    top: calc(50% - 4px);
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    transform: rotate(45deg);
+    background: inherit;
+  }
 }
 .app .composer .send:not(.stop) {
   height: 40px;

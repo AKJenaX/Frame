@@ -202,6 +202,7 @@ function App() {
     [configured, setConfigured] = useState(false),
     [authorizationFailed, setAuthorizationFailed] = useState(false),
     [protectedApi, setProtectedApi] = useState(false),
+    [reviewerLogin, setReviewerLogin] = useState(false),
     [token, setToken] = useState(() => sessionValue("frame.token")),
     [showToken, setShowToken] = useState(false),
     [sample, setSample] = useState(false),
@@ -334,6 +335,7 @@ function App() {
     loadHealth()
       .then((d) => {
         setConfigured(d.configured);
+        setReviewerLogin(!!d.reviewerLogin);
         if (d.execution) {
           setPermissions(d.execution);
           setPolicyLoaded(true);
@@ -1305,18 +1307,27 @@ function App() {
               {sample ? "Sample conversation" : chat?.title || "Studio"}
             </span>
           </div>
-          <button
-            className="connection"
-            data-hint={connection.detail}
-            aria-label={"Studio settings · " + connection.label}
-            onClick={() => setShowToken(true)}
-          >
-            <i />
-            {connection.label === "Server configured"
-              ? "Studio settings"
-              : connection.label}
-            <ArrowUpRight size={12} />
-          </button>
+          <div className="studio-session-actions">
+            <button
+              className="connection"
+              data-hint={connection.detail}
+              aria-label={"Studio settings · " + connection.label}
+              onClick={() => setShowToken(true)}
+            >
+              <i />
+              {connection.label === "Server configured"
+                ? "Studio settings"
+                : connection.label}
+              <ArrowUpRight size={12} />
+            </button>
+            {reviewerLogin && (
+              <form method="post" action="/logout">
+                <button className="reviewer-logout" type="submit">
+                  Log out
+                </button>
+              </form>
+            )}
+          </div>
         </header>
         <main>
           {!chat && !sample ? (
@@ -1721,6 +1732,7 @@ function App() {
         <ConnectionDialog
           detail={connection.detail}
           protectedApi={protectedApi}
+          reviewerLogin={reviewerLogin}
           token={token}
           onToken={(value) => {
             if (value !== token) {

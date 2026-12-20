@@ -900,3 +900,21 @@ body:has(:is(.print-view, .choice-sheet)[open]) {
 .thread .print-view p {
   padding: 22px;
 }
+
+.studio-session-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+.reviewer-logout {
+  min-height: 44px;
+  padding-inline: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--text);
+  white-space: nowrap;
+}
+.reviewer-logout:hover {
+  background: #ffffff12;
+}

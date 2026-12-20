@@ -68,8 +68,19 @@ For authorized live use, create a project-root `.env` from `.env.example` only i
 | `FAL_KEY` | Server-only fal credential for live operations. |
 | `FRAME_EXECUTION` | `both` (default), `agent`, `model` or `none`. Unknown values block new execution. This setting does not disable uploads. |
 | `HOST`, `PORT` | Express bind address and port. Defaults are `127.0.0.1` and `3001`. |
-| `APP_ACCESS_TOKEN` | Required for production, shared, remote or proxied access. One token gates a shared workspace. |
-| `NODE_ENV` | Set to `production` for shared deployments to require the access gate. |
+| `APP_ACCESS_TOKEN` | Legacy shared-workspace gate when reviewer login is disabled outside production. |
+| `NODE_ENV` | Set to `production` for hosted deployments. Reviewer login is required. |
+
+### Reviewer login
+
+Production serves the studio only after reviewer sign-in. Set REVIEWER_USERNAME, REVIEWER_PASSWORD_HASH and REVIEWER_ORIGIN as server configuration. REVIEWER_ORIGIN is the exact public HTTPS origin. REVIEWER_PASSWORD_HASH is a 16-byte hex salt and 64-byte hex scrypt output separated by a colon (N=32768, r=8, p=3). Keep the password separate from the hash. FAL_KEY stays on the server and can be omitted for sample-only review. Reviewer mode uses the session for protected API access. The legacy workspace token remains available for local development without reviewer mode.
+
+Use one web-service instance for reviewer access. Session IDs are held in bounded server memory and expire after eight hours. Use **Log out** in the studio header to revoke the current session. A restart revokes all sessions, while saved conversations remain in the browser. Share the reviewer login privately. Login gates Frame; people with provider media links may still be able to open the media until the links expire.
+
+For a local reviewer preview, build the app and use Express rather than the Vite development server. Set the reviewer origin to the local loopback URL. A dedicated ignored environment file can supply the reviewer configuration without loading the regular .env. To run the local fixture created for this branch without fal access:
+
+    npm run build
+    node -e "process.env.FAL_KEY = ''; process.env.DOTENV_CONFIG_PATH = '.env.reviewer.local'; import('./build/index.js')"
 
 ## Commands
 
@@ -176,7 +187,7 @@ The execution policy gates Agent creation and answers (which can resume work) an
 
 Frame shows provider-reported response tokens and conversation-model tokens separately. These scopes may overlap. Estimated, reserved and settled USD amounts are distinct. Missing amounts are unavailable. No billing lookup is performed. Browser locks coordinate same-origin tabs. Server receipts are process-local and cannot guarantee exactly-once execution after a restart. Recover existing IDs before considering a replay.
 
-FAL_KEY is server-only. Access checks run before body parsing; shared access without APP_ACCESS_TOKEN is rejected. The shared token grants access to one fal workspace and does not create user accounts, ownership isolation, budgets or rate limits. Use HTTPS when sharing. CORS is not opened to arbitrary origins. Avoid placing tokens in URLs or browser build variables.
+FAL_KEY is server-only. Access checks run before body parsing; unauthenticated reviewer requests and shared legacy requests without APP_ACCESS_TOKEN are rejected. Reviewer login and the legacy token each gate one shared workspace. They do not create separate reviewer accounts, ownership isolation or spending limits. Use HTTPS when sharing. CORS is not opened to arbitrary origins. Avoid placing tokens in URLs or browser build variables.
 
 Dockerfile builds a long-running Node service; pass secrets at runtime, not in an image. No deployment or Docker runtime test is claimed.
 

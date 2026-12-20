@@ -12,6 +12,7 @@ import {
   InputError,
 } from "./validation.js";
 import { createAccessMiddleware } from "./access.js";
+import { createReviewerAuth } from "./reviewer-auth.js";
 import { createHealthHandler } from "./health.js";
 import { createModelRouter } from "./models.js";
 import { upstreamFailure, agentOperation } from "./errors.js";
@@ -35,10 +36,12 @@ export function createApp(
     () => artifactMetrics.join("agent"),
   );
   app.disable("x-powered-by");
+  const reviewer = createReviewerAuth(env);
   app.get(
     "/api/health",
-    createHealthHandler(() => env),
+    createHealthHandler(() => env, reviewer?.configured),
   );
+  if (reviewer) app.use(reviewer.router);
   // Check access before parsing potentially large, unauthenticated upload bodies.
   app.use(
     "/api",

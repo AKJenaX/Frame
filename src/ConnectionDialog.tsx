@@ -4,6 +4,7 @@ import { ArrowUpRight, Sparkles, X } from "lucide-react";
 export function ConnectionDialog({
   detail,
   protectedApi,
+  reviewerLogin,
   token,
   onToken,
   onSave,
@@ -11,6 +12,7 @@ export function ConnectionDialog({
 }: {
   detail: string;
   protectedApi: boolean;
+  reviewerLogin?: boolean;
   token: string;
   onToken: (value: string) => void;
   onSave: () => void;
@@ -70,23 +72,29 @@ export function ConnectionDialog({
         <p>{detail}</p>
         <p className="muted">
           Your fal API key belongs on the server.{" "}
-          {protectedApi
-            ? "This workspace requires a shared access token. It does not create an individual account."
-            : "History is stored in this browser. Save media you want to keep; provider links may expire."}
+          {reviewerLogin
+            ? "You are signed in to the reviewer workspace. Conversation history stays in this browser."
+            : protectedApi
+              ? "This workspace requires a shared access token. It does not create an individual account."
+              : "History is stored in this browser. Save media you want to keep; provider links may expire."}
         </p>
-        <label>
-          Workspace access token
-          <input
-            type="password"
-            value={token}
-            onChange={(event) => onToken(event.target.value)}
-            autoComplete="off"
-            placeholder="Only if the server owner set one"
-          />
-        </label>
-        <button className="primary" onClick={onSave}>
-          Save & return <ArrowUpRight size={16} />
-        </button>
+        {!reviewerLogin && (
+          <>
+            <label>
+              Workspace access token
+              <input
+                type="password"
+                value={token}
+                onChange={(event) => onToken(event.target.value)}
+                autoComplete="off"
+                placeholder="Only if the server owner set one"
+              />
+            </label>
+            <button className="primary" onClick={onSave}>
+              Save & return <ArrowUpRight size={16} />
+            </button>
+          </>
+        )}
       </section>
     </div>
   );

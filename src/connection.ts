@@ -2,6 +2,7 @@ export type Health = {
   configured: boolean;
   execution?: {agent:boolean;model:boolean};
   protected: boolean;
+  reviewerLogin?: boolean;
   agentAuthorization: "unverified";
   error?: string;
 };

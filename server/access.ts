@@ -58,7 +58,7 @@ export function createAccessMiddleware(
         Object.keys(req.headers).some((h) => h.startsWith("x-forwarded-"))
       ),
     );
-    if (shared && !c.token?.trim()) {
+    if (!res.locals.reviewerAuthenticated && shared && !c.token?.trim()) {
       res.status(503).json({
         ...rejected,
         error:
@@ -66,7 +66,11 @@ export function createAccessMiddleware(
       });
       return;
     }
-    if (c.token && req.headers.authorization !== `Bearer ${c.token}`) {
+    if (
+      !res.locals.reviewerAuthenticated &&
+      c.token &&
+      req.headers.authorization !== `Bearer ${c.token}`
+    ) {
       res.status(401).json({
         ...rejected,
         error: "Enter the workspace access token to continue.",

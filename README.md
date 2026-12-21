@@ -2,7 +2,9 @@
 
 Frame is a conversational workspace for creating and refining images with the **fal Agent SDK**. A designer can return to a brief, see which references shaped a result and continue from a specific image without reconstructing the conversation.
 
-[Try it locally](#prerequisites-and-setup) · [Product write-up](WRITEUP.md) · [Demo guide](DEMO.md) · [Validation record](VALIDATION.md)
+**[Launch Frame Studio ↗](https://frame-mbms.onrender.com)** · [Try it locally](#prerequisites-and-setup) · [Product write-up](WRITEUP.md) · [Demo guide](DEMO.md) · [Validation record](VALIDATION.md)
+
+> **Reviewer access required.** Sign in to the hosted studio with the credentials provided separately with the submission.
 
 ## Screenshots
 

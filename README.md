@@ -4,11 +4,28 @@ Frame is a conversational workspace for creating and refining images with the **
 
 [Try it locally](#prerequisites-and-setup) · [Product write-up](WRITEUP.md) · [Demo guide](DEMO.md) · [Validation record](VALIDATION.md)
 
-![Frame Studio with a landscape scene, prompt composer and inspiration gallery](docs/screenshots/v7-studio.jpg)
+## Screenshots
 
-[Mobile layout](docs/screenshots/v7-mobile.jpg) · [Sample conversation](docs/screenshots/v7-sample.jpg) · [Model picker](docs/screenshots/v7-models.jpg)
+![Frame Studio with the Mountain passage scene, Creative agent composer and inspiration gallery](docs/screenshots/studio-home.jpg)
 
-These screenshots show an earlier local build with bundled artwork. The sample demonstrates the interface without calling fal.
+These captures show the local production build without a fal key, so the studio displays **Server not configured** or **Setup needed**. The sample conversation uses bundled artwork.
+
+<table>
+  <tr>
+    <th width="65%">Reviewer login</th>
+    <th width="35%">Mobile studio</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/reviewer-login.jpg" alt="Reviewer sign-in form against the mountain landscape"></td>
+    <td rowspan="3"><img src="docs/screenshots/studio-mobile.jpg" alt="Studio at 390 pixels wide with the scene selector, composer and inspiration cards"></td>
+  </tr>
+  <tr>
+    <th>Sample conversation</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/sample-conversation.jpg" alt="Illustrative perfume campaign with the original brief and a preview of an amber bottle"></td>
+  </tr>
+</table>
 
 ## Features
 
@@ -70,6 +87,8 @@ Agent-only policy blocks new Direct Model submissions. No Agent error triggers a
 2. For authorized live use, select **Creative agent**, describe the image and choose **Send**. Selecting a local file can upload it to fal immediately, before Send. HTTPS references attach without a file upload.
 3. Follow progress in the thread and respond to any questions. Inspect the returned artwork or choose **Refine this image**, describe the change and send the follow-up.
 4. If the connection drops, resume the saved task before starting another request. Disconnecting does not cancel a running job.
+
+![An editable inspiration prompt with the HTTPS reference field and media type selector open](docs/screenshots/reference-composer.jpg)
 
 ## Security and operations
 

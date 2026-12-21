@@ -13,7 +13,8 @@ export function loginPage(res: Response, status = 200, error = "") {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Frame reviewer login</title>
+<link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg">
+<title>Frame Studio | AI Creative Studio</title>
 <style nonce="${nonce}">
   * { box-sizing:border-box }
   body {

@@ -59,6 +59,10 @@ export function createApp(
     });
     next();
   });
+  // Both the public login and protected studio use this single Vite asset.
+  app.get("/favicon.svg", (_req, res) =>
+    res.sendFile(path.resolve("dist/favicon.svg")),
+  );
   const reviewer = createReviewerAuth(env);
   app.get(
     "/api/health",

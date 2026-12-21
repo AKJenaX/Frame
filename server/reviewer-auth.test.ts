@@ -117,7 +117,8 @@ test("production reviewer login gates the studio and API, with no provider key",
     const page = await fetch(base + "/login");
     checkHeaders(page);
     const html = await page.text();
-    assert.match(html, /Frame reviewer login/);
+    assert.ok(html.includes("<title>Frame Studio | AI Creative Studio</title>"));
+    assert.match(html, /<link rel="icon" [^>]*href="\/favicon\.svg"/);
     const policy = page.headers.get("content-security-policy") ?? "";
     const nonce = policy.match(/script-src 'nonce-([^']+)'/);
     assert.ok(nonce);

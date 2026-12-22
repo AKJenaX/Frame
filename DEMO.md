@@ -18,4 +18,4 @@ Show the mode selector where policy permits. The Agent handles conversation cont
 
 Describe how Frame retains accepted IDs through interrupted streams and damaged history. Refer to [local tests](VALIDATION.md) for recovery and mixed outcomes.
 
-One historical Agent response displayed a real FLUX Schnell image alongside two rejected model attempts. The sample is illustrative. Strict Agent routing remains unresolved and V7 live verification is incomplete.
+One historical Agent response displayed a real FLUX Schnell image alongside two rejected model attempts. The sample uses bundled artwork. Strict Agent routing and current hosted generation remain unverified. Video creation and editing are planned for Version 2.

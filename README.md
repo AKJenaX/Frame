@@ -6,10 +6,10 @@ Frame is a conversational workspace for creating and refining images with the **
 
 > **Reviewer access required.** Use the credentials shared separately and open **Sample conversation** for a walkthrough. Live generation on this deployment remains unverified.
 
-## Version 1 — What’s implemented
+## Version 1 — Image creation and refinement
 
 - **Create in conversation.** Send a brief to the fal Agent SDK, follow streamed progress and respond to questions or approval requests.
-- **Review results.** Inspect image cards and play returned videos alongside the prompt and any failed operations.
+- **Review results.** Inspect images alongside the original prompt and any failed operations.
 - **Refine a draft.** Reuse a prompt or select a specific image to refine. Attach up to four supported photos, videos or HTTPS links.
 - **Return to work.** Reopen browser history, resume an accepted task by ID or request cancellation.
 - **Share a review workspace.** A reviewer login protects the hosted studio and its provider APIs.
@@ -18,9 +18,10 @@ Frame is a conversational workspace for creating and refining images with the **
 
 1. **Durable history and recovery** — Recover accepted jobs after a server restart or loss of browser data.
 2. **Spending controls** — Show usage and enforce budgets and rate limits to prevent unexpected charges.
-3. **Individual accounts** — Keep each creator’s work private and available across devices.
-4. **Searchable media library** — Find and reopen saved artwork after provider links expire.
-5. **Reusable briefs** — Save prompts and reference combinations for recurring campaigns.
+3. **Video generation and editing** — Animate a selected image or revise a clip when approved video models are available.
+4. **Individual accounts** — Keep each creator’s work private and available across devices.
+5. **Searchable media library** — Find and reopen saved artwork after provider links expire.
+6. **Reusable briefs** — Save prompts and reference combinations for recurring campaigns.
 
 ## Screenshots
 

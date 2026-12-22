@@ -1,6 +1,14 @@
-# Frame — V7 validation
+# Frame — Validation
 
-## Pre-merge checks
+## Submission checks
+
+At application revision `3fb0618`, 172 tests passed with no failures or skips on Node 24.24.0. Both TypeScript checks, server compilation and the Vite production build passed. Tests used local fixtures. Public checks reached the GitHub repository, write-up and hosted login page. These checks establish neither provider authorization nor live generation.
+
+Version 1 focuses on images. The approved endpoints exclude video generation and editing, which are planned for Version 2. See [historical evidence](#historical-evidence) for the earlier Agent run and its routing limitations.
+
+## Archived V7 validation
+
+### Pre-merge checks
 
 Local working tree on `frame/studio-v7` based on `0a51b2c`. These checks used synthetic data and local fixtures. No provider operations were run.
 

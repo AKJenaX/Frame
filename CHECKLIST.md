@@ -1,22 +1,21 @@
-# Frame — Submission checklist
+# Frame Studio — Submission checklist
 
-## Local review
+## Completed checks
 
-- [x] Review V7 recovery for malformed history and accepted task IDs.
-- [x] Pass focused and full tests, both TypeScript checks and production build.
-- [x] Document setup, Version 1 scope and ranked Version 2 priorities.
-- [x] Separate historical FLUX success and two rejected attempts from current V7 evidence.
+- [x] Verify the public repository, write-up and hosted login page are reachable.
+- [x] Check the sample workflow and include desktop and mobile screenshots in the README.
+- [x] Run all 172 tests, both TypeScript checks and the production build.
+- [x] Document image-only Version 1 and rank Version 2 priorities, including video creation and editing.
+- [x] Separate earlier Agent results from current production verification in the [validation record](VALIDATION.md).
 
-## Pending handoff
+## Before sharing
 
-- [ ] Review the working tree and approve the exact revision for publication.
-- [ ] Check desktop and mobile with the [local sample](DEMO.md). Capture genuine V7 screenshots for README.
-- [ ] Verify reviewer access to the repository and write-up at the approved revision.
-- [ ] Review the [email draft](SUBMISSION.md), add sender details and send only after approval.
+- [ ] Publish the reviewed document changes and verify the public links again.
+- [ ] For sample-only review, remove the server provider key and disable new execution. Confirm health reports protected access, no configured provider and both modes disabled.
+- [ ] Verify sign-in, the [sample walkthrough](DEMO.md) and logout after the configuration change.
+- [ ] Personalize the [submission draft](SUBMISSION.md), attach the one-page write-up and provide reviewer credentials privately.
 
-## Live evidence still open
+## Live verification still open
 
-- [ ] Resolve strict Agent routing before testing under a mandatory six-model restriction. Direct Model API enforcement applies only to direct requests.
-- [ ] Keep current-release editing, video, provider uploads, queue execution, cancellation and billing marked unverified unless separately evidenced. Video is outside the approved six models.
-
-See [validation](VALIDATION.md) for the full evidence boundary. No live test is part of this checklist run.
+- [ ] Establish that all Agent operations stay within the six approved image endpoints before another live test. A Direct Model result cannot establish Agent compliance.
+- [ ] Record hosted creation and editing only if verified. Keep uploads, cancellation and billing unverified until separately tested.

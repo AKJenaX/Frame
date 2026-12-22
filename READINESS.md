@@ -1,19 +1,12 @@
-# Frame — V7 readiness
+# Frame Studio — Review readiness
 
-**Ready for local code review. Merge and submission are pending.** The [validation record](VALIDATION.md) covers local tests, type checks, the build and historical provider evidence.
+The [repository](https://github.com/AKJenaX/Frame), [write-up](WRITEUP.md) and [hosted login](https://frame-mbms.onrender.com) are reachable. The [sample walkthrough](DEMO.md) uses bundled artwork.
 
-| Version 1 area | Evidence and boundary |
+| Area | Evidence and limitations |
 | --- | --- |
-| Conversational creation | Agent streaming, ordered operations and media implemented. One earlier real FLUX Schnell image was rendered. Two other model attempts were rejected. |
-| Model selection | Direct Model mode enforces six image endpoints. Strict Agent routing remains unresolved. No automatic fallback. |
-| Editing and media | Reference reuse, image inspection and video playback implemented. Live iterative editing, uploads and video generation remain unverified for V7. |
-| Recovery | Local tests cover damaged history, accepted IDs, answers, rejection handling and result refresh. Browser history and process receipts have limited lifetimes. |
-| Access and costs | Server credentials and shared access gate. Live billing and cancellation remain unverified. |
+| Image workflow | An earlier Agent run displayed a FLUX Schnell image. Two out-of-list attempts were rejected. Hosted generation and live editing remain unverified. |
+| Execution policy | Agent-only mode blocks new Direct Model requests. The six-endpoint contract applies only to Direct Model submissions. |
+| Recovery | Local tests cover interrupted responses, damaged history and saved answers. Sessions and server receipts are lost on restart. |
+| Video | Playback and references are supported. Generation and editing need authorized video endpoints and are planned for Version 2. |
 
-## Before release
-
-1. If every operation must stay within the six IDs, restrict new execution to direct Model mode. Obtain routing assurance before any further Agent test under that constraint. Direct execution cannot demonstrate Agent compliance.
-2. Review the stabilization diff and smoke-test V7 with the illustrative sample on desktop and mobile. Replace the README screenshot TODO with genuine V7 captures.
-3. Confirm reviewer access and the exact reviewed revision before sending the [submission draft](SUBMISSION.md).
-
-V7 has no live sign-off. Version 2 priorities are described in the [write-up](WRITEUP.md). Durable history, budgets and individual accounts remain future work.
+Before sharing a sample-only workspace, set `FRAME_EXECUTION=none` and remove `FAL_KEY` from the service. The execution flag alone leaves uploads available. Check [the handoff list](CHECKLIST.md) before sending.

@@ -4,7 +4,23 @@ Frame is a conversational workspace for creating and refining images with the **
 
 **[Launch Frame Studio ↗](https://frame-mbms.onrender.com)** · [Try it locally](#prerequisites-and-setup) · [Product write-up](WRITEUP.md) · [Demo guide](DEMO.md) · [Validation record](VALIDATION.md)
 
-> **Reviewer access required.** Sign in to the hosted studio with the credentials provided separately with the submission.
+> **Reviewer access required.** Use the credentials shared separately and open **Sample conversation** for a walkthrough. Live generation on this deployment remains unverified.
+
+## Version 1 — What’s implemented
+
+- **Create in conversation.** Send a brief to the fal Agent SDK, follow streamed progress and respond to questions or approval requests.
+- **Review results.** Inspect image cards and play returned videos alongside the prompt and any failed operations.
+- **Refine a draft.** Reuse a prompt or select a specific image to refine. Attach up to four supported photos, videos or HTTPS links.
+- **Return to work.** Reopen browser history, resume an accepted task by ID or request cancellation.
+- **Share a review workspace.** A reviewer login protects the hosted studio and its provider APIs.
+
+## Version 2 — Priorities
+
+1. **Durable history and recovery** — Recover accepted jobs after a server restart or loss of browser data.
+2. **Spending controls** — Show usage and enforce budgets and rate limits to prevent unexpected charges.
+3. **Individual accounts** — Keep each creator’s work private and available across devices.
+4. **Searchable media library** — Find and reopen saved artwork after provider links expire.
+5. **Reusable briefs** — Save prompts and reference combinations for recurring campaigns.
 
 ## Screenshots
 
@@ -28,14 +44,6 @@ These captures show the local production build without a fal key, so the studio 
     <td><img src="docs/screenshots/sample-conversation.jpg" alt="Illustrative perfume campaign with the original brief and a preview of an amber bottle"></td>
   </tr>
 </table>
-
-## Features
-
-- Describe a scene in plain language, answer clarification questions and review approval requests in the conversation.
-- Follow streamed replies, operations and failures alongside image cards and playable video previews.
-- Attach up to four supported image or video references using local files or HTTPS links. Reuse an earlier prompt or refine a specific result before sending.
-- Reopen browser history, resume an interrupted response by ID or request cancellation.
-- Protect the hosted studio and provider APIs with a shared reviewer login.
 
 ## Technology stack
 

@@ -1,5 +1,10 @@
 import { command, answerCommand } from "./validation.js";
-import { createHash } from "node:crypto";
+import {
+  SubmissionReceipts,
+  submissionDigest,
+  receiptUnknown,
+  ReceiptStorageError,
+} from "./submission-receipts.js";
 import type { RequestHandler } from "express";
 
 export type Mode = "agent" | "model";
@@ -20,11 +25,10 @@ export function blocked(mode: Mode) {
 
 // Bind Agent mutation keys to a validated command, including the answer target.
 // Keep only the digest and accepted ID, never the prompt or reference URLs.
-export function agentGuard(allowed = () => permitted("agent")): RequestHandler {
-  const receipts = new Map<
-    string,
-    { digest: string; pending: boolean; id?: string }
-  >();
+export function agentGuard(
+  allowed = () => permitted("agent"),
+  receipts = new SubmissionReceipts(),
+): RequestHandler {
   return (req, res, next) => {
     if (!allowed()) {
       res.status(403).json(blocked("agent"));
@@ -33,40 +37,40 @@ export function agentGuard(allowed = () => permitted("agent")): RequestHandler {
     const parsed = (req.params.id ? answerCommand : command).parse(req.body);
     res.locals.command = parsed;
     const key = parsed.key;
-    const digest = createHash("sha256")
-      .update(JSON.stringify([req.path, req.body]))
-      .digest("hex");
-    const old = receipts.get(key);
-    if (old && old.digest !== digest) {
-      res.status(409).json({
-        error:
-          "This key belongs to a different request. Recover the original request.",
-      });
+    const digest = submissionDigest([req.path, req.body]);
+    if (!receipts.claim("agent", key, digest)) {
+      const receipt = receipts.get("agent", key);
+      if (!receipt) {
+        res.status(503).json({
+          error:
+            "Submission receipt capacity reached. Recover existing tasks and contact the workspace owner.",
+        });
+      } else if (receipt.digest !== digest) {
+        res.status(409).json({
+          error:
+            "This key belongs to a different request. Recover the original request.",
+        });
+      } else {
+        const responseId =
+          receipt.outcome?.type === "agent"
+            ? receipt.outcome.responseId
+            : undefined;
+        res.status(409).json({
+          responseId,
+          error: responseId
+            ? "Already accepted. Recover the existing response."
+            : receiptUnknown,
+        });
+      }
       return;
     }
-    if (old?.pending || old?.id) {
-      res.status(409).json({
-        responseId: old.id,
-        error: old.id
-          ? "Already accepted. Recover the existing response."
-          : "Submission in progress. Check the original tab before retrying.",
-      });
-      return;
-    }
-    if (!old && receipts.size >= 10000) {
-      res.status(503).json({
-        error: "Submission receipt limit reached. Contact the workspace owner.",
-      });
-      return;
-    }
-    const entry = old ?? { digest, pending: true };
-    entry.pending = true;
-    receipts.set(key, entry);
-    res.locals.accept = (id: string) => {
-      entry.id = id;
-    };
-    res.locals.finishMutation = () => {
-      entry.pending = false;
+    res.locals.accept = (responseId: string) => {
+      if (
+        typeof responseId !== "string" ||
+        !/^[a-zA-Z0-9_-]{1,200}$/.test(responseId)
+      )
+        throw new ReceiptStorageError();
+      receipts.complete("agent", key, { type: "agent", responseId });
     };
     next();
   };

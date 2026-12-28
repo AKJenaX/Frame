@@ -21,3 +21,8 @@ export function followAfterScroll(
   if (position.scrollTop < previousTop - 1) return false;
   return nearBottom(position) || following;
 }
+
+// Leave most of the visible viewport available for the conversation.
+export function canDockComposer(height: number, viewport: number) {
+  return height > 0 && height <= viewport * 0.45;
+}

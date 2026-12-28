@@ -296,29 +296,6 @@
   color: #281b13;
   border: 0;
 }
-.app .inspirations .prompt-card img {
-  object-position: center 47%;
-}
-.app .inspirations .prompt-card {
-  box-shadow: inset 0 0 0 1px #fff2;
-  isolation: isolate;
-}
-.app .inspirations .gallery-caption {
-  font-size: 15px;
-  letter-spacing: -0.015em;
-  background: linear-gradient(transparent, #090809ce);
-  padding: 48px 16px 13px;
-}
-.gallery-caption svg {
-  width: 29px;
-  height: 29px;
-  padding: 6px;
-  border-color: #ffffff66;
-  background: #18151957;
-}
-.gallery-title span {
-  color: #bab5b2;
-}
 .thread .assistant-heading {
   gap: 10px;
   color: #fff3ec;
@@ -544,9 +521,6 @@
   }
   .brief-notes {
     margin: 10px 2px 0;
-  }
-  .app .inspirations .gallery-caption {
-    font-size: 14px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -27,6 +27,7 @@ export function modelRequestBody(turn: Turn): string {
       prompt: turn.prompt,
       kind: turn.modelKind,
       references: referenceInputs(turn.references),
+      editTargetIndex: turn.editTargetIndex,
     })
   );
 }

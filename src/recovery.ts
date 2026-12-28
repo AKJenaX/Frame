@@ -41,8 +41,35 @@ export function requestBody(t: Turn): string {
     references: t.references,
     previousId: t.previousId,
     key: t.key,
+    editTargetIndex: t.editTargetIndex,
   });
 }
+// A retry must never cross modes or replace the original idempotency key.
+export function canReplayAgent(t: Turn, mode: "agent" | "model" | "") {
+  if (
+    t.blocked ||
+    t.acceptedId ||
+    t.snapshot ||
+    t.modelTask ||
+    t.modelKind ||
+    t.modelSubmissionStarted ||
+    t.mode === "model" ||
+    (!t.mode && mode !== "agent") ||
+    !t.key
+  )
+    return false;
+  try {
+    const body = JSON.parse(requestBody(t));
+    return (
+      body?.key === t.key &&
+      !Object.hasOwn(body, "kind") &&
+      typeof body.prompt === "string"
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function savedAnswer(t: Turn): AnswerCommand | undefined {
   if (!t.savedAnswer || t.savedAnswer.responseId !== t.snapshot?.id) return;
   try {
@@ -110,7 +137,7 @@ export function recoveryAction(
     return;
   }
   if (!t.snapshot)
-    return t.acceptedId ? "refresh" : agentAllowed ? "retry" : undefined;
+    return t.acceptedId ? "refresh" : "retry"; // Checking a receipt is read-only.
   if (terminal(t.snapshot) && t.savedAnswer) return "refresh";
   if (t.savedAnswer)
     return agentAllowed && savedAnswer(t) ? "answer" : "refresh";

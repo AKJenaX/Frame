@@ -3,7 +3,7 @@ import { Fragment } from "react";
 import { Check, CircleAlert, LoaderCircle, Sparkles } from "lucide-react";
 import type { AgentAnswer, AgentInputRequest } from "@fal-ai/client";
 import type { AnswerCommand, Snapshot } from "./types";
-import { active } from "./recovery";
+import { active, terminal } from "./recovery";
 import { agentStatus, orderedOutput } from "./output";
 import { ArtifactCards, MediaResults, type UseReference } from "./MediaResults";
 import { Exposure } from "./Exposure";
@@ -24,6 +24,7 @@ export function AgentOutput({
   observing = false,
   snapshot,
   prompt,
+  label,
   onAnswer,
   saved,
   inputDisabled,
@@ -37,6 +38,7 @@ export function AgentOutput({
   metricTurn?: MetricTurn;
   snapshot: Snapshot;
   prompt?: string;
+  label?: string;
   onAnswer: (request: AgentInputRequest, answer: AgentAnswer) => void;
   saved?: AnswerCommand;
   inputDisabled: boolean;
@@ -73,6 +75,10 @@ export function AgentOutput({
       linked.get(id)!.push(op.id);
     }
   }
+  const artifacts = output.filter((item) => item.type === "fal.artifact");
+  // Keep streaming output in provider order. Once settled, group this request's
+  // artwork at the first result without changing the order of messages or inputs.
+  const settled = terminal(snapshot);
   return (
     <>
       <div
@@ -153,34 +159,26 @@ export function AgentOutput({
               </div>
             </div>
           ) : item.type === "fal.artifact" ? (
-            <>
-              <details className="trace">
-                <summary>Artifact details</summary>
-                <small className="operation-id">
-                  Artifact {item.id}
-                  {item.produced_by
-                    ? " · Produced by " + item.produced_by
-                    : linked
-                        .get(item.id)
-                        ?.map((id) => " · Linked operation " + id)}
-                </small>
-              </details>
+            !settled || item === artifacts[0] ? (
               <ArtifactCards
                 metricTurn={metricTurn}
-                artifacts={[item]}
+                artifacts={settled ? artifacts : [item]}
                 prompt={prompt}
+                label={label}
                 onUseReference={onUseReference}
                 reuseDisabledReason={reuseDisabledReason}
+                artifactDetails={(artifact) =>
+                  [
+                    "Artifact " + artifact.id,
+                    ...(artifact.produced_by
+                      ? ["Produced by " + artifact.produced_by]
+                      : (linked.get(artifact.id) ?? []).map(
+                          (id) => "Linked operation " + id,
+                        )),
+                  ].join(" \u00b7 ")
+                }
               />
-              {status.failed > 0 &&
-                item.files?.some((file) => file.role !== "thumbnail") && (
-                  <p className="result-warning">
-                    {status.failed}{" "}
-                    {status.failed === 1 ? "operation" : "operations"} failed in
-                    this response. See operation details.
-                  </p>
-                )}
-            </>
+            ) : null
           ) : item.type === "fal.input_request" ? (
             (() => {
               const pending = snapshot.pending.find(
@@ -210,10 +208,19 @@ export function AgentOutput({
           )}
         </Fragment>
       ))}
+      {status.failed > 0 &&
+        artifacts.some((artifact) =>
+          artifact.files?.some((file) => file.role !== "thumbnail"),
+        ) && (
+          <p className="result-warning">
+            {status.failed} {status.failed === 1 ? "operation" : "operations"}{" "}
+            failed in this response. See operation details.
+          </p>
+        )}
       <MediaResults
         snapshot={{
           ...snapshot,
-          artifacts: output.filter((item) => item.type === "fal.artifact"),
+          artifacts,
         }}
         onRefresh={onRefresh}
         disabled={disabled}

@@ -68,7 +68,7 @@ export function ConnectionDialog({
         <span className="brand-icon">
           <Sparkles size={20} />
         </span>
-        <h2 id="connect-title">Your studio connection.</h2>
+        <h2 id="connect-title">Studio connection</h2>
         <p>{detail}</p>
         <p className="muted">
           Your fal API key belongs on the server.{" "}

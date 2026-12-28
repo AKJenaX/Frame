@@ -1,3 +1,4 @@
+import { checkedSnapshot, readUpdates } from "./response-stream";
 import { ReferenceSession, UploadRejected } from "./reference-session";
 import { localReferenceMetrics } from "./execution-metrics";
 import { historyWriter, progressOnly } from "./history-writer";
@@ -31,6 +32,7 @@ import {
   savedAnswer,
   answerSummary,
   recoveryAction,
+  canReplayAgent,
   observationPaused,
   retiredModelTurn,
   reconcileSnapshot,
@@ -39,7 +41,9 @@ import {
 } from "./recovery";
 import type { UseReference } from "./MediaResults";
 import { AgentOutput } from "./AgentOutput";
-import { ArtifactCards, InspectImage } from "./MediaResults";
+import { ArtworkContext, InspectImage } from "./ArtworkViewer";
+import { artworkIndex } from "./artwork-index";
+import { ArtifactCards, resultLabel } from "./MediaResults";
 import {
   MODEL_IDS,
   isModelKind,
@@ -59,8 +63,10 @@ import {
   referencesBlocked,
   generatedReference,
   referenceInputs,
+  refinementTargetIndex,
   referenceIssue,
   referenceLabel,
+  REFERENCE_LIMIT,
 } from "./references";
 import {
   connectionStatus,
@@ -89,30 +95,10 @@ import { HistoryPreview, historyPeriod } from "./HistoryPreview";
 import { Exposure } from "./Exposure";
 import { CreativeBrief } from "./CreativeBrief";
 import { Picker, StudioHints } from "./StudioControls";
-import { StudioHero } from "./StudioHero";
+import { Welcome, examples } from "./Welcome";
+import "./welcome.css";
+import "./workspace.css";
 
-const refinementExample =
-  "Edit the attached image. Keep the subject and framing, soften the shadows and add warm golden-hour light.";
-const examples = [
-  {
-    kind: "Product photography",
-    prompt:
-      "Generate a premium editorial product photo of an amber perfume bottle on a sculptural sandstone plinth, warm afternoon light, peach background, no text.",
-    art: "amber",
-  },
-  {
-    kind: "Imagined worlds",
-    prompt:
-      "Generate a cinematic still of a tiny modern house on a green hill beside a pink lake, soft lilac sky, surreal editorial landscape, wide composition.",
-    art: "pavilion",
-  },
-  {
-    kind: "Image refinement",
-    refine: true,
-    prompt: refinementExample,
-    art: "bloom",
-  },
-];
 function readHistory(raw: string | null): Conversation[] {
   try {
     return restoreHistory(raw, (key) => {
@@ -196,6 +182,7 @@ function App() {
     [prompt, setPrompt] = useState(""),
     [starter, setStarter] = useState<(typeof examples)[number]>(),
     [refining, setRefining] = useState(false),
+    [draftTarget, setDraftTarget] = useState<{ url: string; key?: string }>(),
     [readyImages, setReadyImages] = useState<Reference[]>([]),
     [refs, setRefs] = useState<Reference[]>([]),
     [busy, setBusy] = useState(false),
@@ -265,6 +252,7 @@ function App() {
   function resetAttachments() {
     setStarter(undefined);
     setRefining(false);
+    setDraftTarget(undefined);
     setReadyImages([]);
     uploads.clear();
     setReferenceNotice("");
@@ -313,6 +301,9 @@ function App() {
       !!last?.snapshot?.pending.length ||
       !!last?.snapshot?.fal.pending_submission ||
       !!last?.savedAnswer;
+  const draftTargetReference = refining
+    ? refs.find((ref) => ref.source === "generated" && ref.url === draftTarget?.url)
+    : undefined;
   function storeChats(
     next: Conversation[],
     required = false,
@@ -349,7 +340,7 @@ function App() {
         setError("The app server is unavailable. Start it with npm run dev."),
       );
   }, []);
-  const thread = useConversationScroll(selected, chat?.turns);
+  const thread = useConversationScroll(selected, chat?.turns, sample);
   function update(
     cid: string,
     tid: string,
@@ -449,57 +440,39 @@ function App() {
   async function readStream(cid: string, tid: string, id: string) {
     const controller = new AbortController();
     stream.current = controller;
-    const r = await fetch(`/api/responses/${encodeURIComponent(id)}/stream`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      signal: controller.signal,
-    });
-    if (!r.ok)
-      throw new Error(
-        "Unable to observe this task. Check your access token and resume.",
-      );
-    if (!r.body)
-      throw new Error(
-        "This connection has no response stream. Resume the existing task.",
-      );
-    const reader = r.body.getReader(),
-      decoder = new TextDecoder();
-    let buffer = "";
-    let latest: Snapshot | undefined;
-    function consume(line: string) {
-      if (!line.trim()) return;
-      const data = JSON.parse(line);
-      if (data.streamError) {
-        const diagnostic = readDiagnostic(data.diagnostic);
-        if (diagnostic?.source === "agent" && diagnostic.httpStatus === 403)
-          setAuthorizationFailed(true);
-        throw new ApiError(
-          data.streamError,
-          diagnostic?.httpStatus || 502,
-          undefined,
-          diagnostic,
-        );
-      }
-      if (data.id !== id)
-        throw new Error(
-          "The stream returned a different task identity. Refresh the saved task.",
-        );
-      latest = data;
-      update(cid, tid, { snapshot: data, error: undefined });
-    }
     try {
-      while (true) {
-        const { done, value } = await reader.read();
-        buffer += decoder.decode(value, { stream: !done });
-        let n;
-        while ((n = buffer.indexOf("\n")) >= 0) {
-          consume(buffer.slice(0, n));
-          buffer = buffer.slice(n + 1);
-        }
-        if (done) {
-          consume(buffer);
-          break;
-        }
-      }
+      const r = await fetch(`/api/responses/${encodeURIComponent(id)}/stream`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: controller.signal,
+      });
+      if (!r.ok)
+        throw new Error(
+          "Unable to observe this task. Check your access token and resume.",
+        );
+      if (!r.body)
+        throw new Error(
+          "This connection has no response stream. Resume the existing task.",
+        );
+      let latest: Snapshot | undefined;
+      await readUpdates(
+        r.body,
+        id,
+        (snapshot) => {
+          latest = snapshot;
+          update(cid, tid, { snapshot, error: undefined });
+        },
+        (message, raw) => {
+          const diagnostic = readDiagnostic(raw);
+          if (diagnostic?.source === "agent" && diagnostic.httpStatus === 403)
+            setAuthorizationFailed(true);
+          throw new ApiError(
+            message,
+            diagnostic?.httpStatus || 502,
+            undefined,
+            diagnostic,
+          );
+        },
+      );
       const current =
         chatsRef.current
           .find((c) => c.id === cid)
@@ -509,8 +482,6 @@ function App() {
           "Observation ended before this task stopped. Resume the existing task; no new generation is needed.",
         );
     } finally {
-      await reader.cancel().catch(() => {});
-      reader.releaseLock();
       controller.abort();
       if (stream.current === controller) stream.current = null;
     }
@@ -531,11 +502,14 @@ function App() {
     }
     const responseId = t.snapshot?.id ?? t.acceptedId;
     if (!responseId) return;
-    const s: Snapshot = await (
-      await api(
-        `/responses/${encodeURIComponent(responseId)}${media ? "?refreshMedia=1" : ""}`,
-      )
-    ).json();
+    const s = checkedSnapshot(
+      await (
+        await api(
+          `/responses/${encodeURIComponent(responseId)}${media ? "?refreshMedia=1" : ""}`,
+        )
+      ).json(),
+      responseId,
+    );
     update(
       cid,
       t.id,
@@ -574,6 +548,16 @@ function App() {
         if (active(turn.snapshot))
           await observe(cid, turn.id, turn.snapshot.id);
         else await readSnapshot(cid, turn); // Never observe a saved-answer stopped state in a loop.
+        return;
+      }
+      if (recover) {
+        const { responseId } = await (
+          await api("/responses/submissions/" + encodeURIComponent(turn.key))
+        ).json();
+        if (typeof responseId !== "string" || !responseId)
+          throw new Error("No accepted task ID was recorded. Nothing was resubmitted.");
+        update(cid, turn.id, { acceptedId: responseId }, true);
+        await readSnapshot(cid, { ...turn, acceptedId: responseId });
         return;
       }
       const body = requestBody(turn);
@@ -729,6 +713,7 @@ function App() {
     setModelKind(draft.kind);
     setPrompt(draft.prompt);
     uploads.restoreDraft(draft.references);
+    restoreDraftTarget(turn);
     setError("");
     document.getElementById("prompt")?.focus();
   }
@@ -739,6 +724,28 @@ function App() {
       : prompt.trim() || refs.length || starter || refining || url
         ? "Clear the current draft and references before reusing a prompt."
         : undefined;
+
+  function restoreDraftTarget(turn: Turn) {
+    const generatedImages = turn.references.filter(
+      (ref) => ref.source === "generated" && ref.mime.startsWith("image/"),
+    );
+    setRefining(generatedImages.length > 0);
+    const saved = turn.editTargetIndex === undefined
+      ? undefined
+      : turn.references[turn.editTargetIndex];
+    const image = saved && generatedImages.includes(saved)
+      ? saved
+      : generatedImages.length === 1 ? generatedImages[0] : undefined;
+    if (image) {
+      const matches = artworkIndex(chat?.turns ?? []).filter(
+        (art) => art.request === image.sourceRequest && art.file.url === image.url,
+      );
+      setDraftTarget({
+        url: image.url,
+        key: matches.length === 1 ? matches[0].key : undefined,
+      });
+    }
+  }
 
   function reuseBrief(turn: Turn) {
     if (reuseBlockedReason || busyRef.current) return;
@@ -753,11 +760,7 @@ function App() {
     setReferenceNotice(
       "Prompt loaded. Review the draft and any references before sending.",
     );
-    setRefining(
-      turn.references.some(
-        (ref) => ref.source === "generated" && ref.mime.startsWith("image/"),
-      ),
-    );
+    restoreDraftTarget(turn);
     setError("");
     document.getElementById("prompt")?.focus();
   }
@@ -800,11 +803,19 @@ function App() {
       );
       return;
     }
+    const editTargetIndex = refining
+      ? refinementTargetIndex(refs, draftTarget?.url)
+      : undefined;
+    if (refining && draftTarget && editTargetIndex === undefined) {
+      setError("The selected edit target is unavailable. Choose an image before sending.");
+      return;
+    }
     const cid = chat?.id || crypto.randomUUID();
     const turn: Turn = {
       id: crypto.randomUUID(),
       prompt: prompt.trim(),
       references: refs,
+      editTargetIndex,
       key: crypto.randomUUID(),
       ...(mode === "model"
         ? { mode, modelKind }
@@ -966,37 +977,31 @@ function App() {
     }
   }
   async function recoverTurn(t: Turn) {
-    if (t.mode === "model" && !t.modelTask) {
-      if (chat) await runModel(chat.id, t);
-      return;
-    }
     switch (recoveryAction(t, agentAnswerAllowed)) {
       case "answer":
-        await answer(t);
+        await refresh(t);
         break;
       case "refresh":
         await refresh(t);
         break;
-      default:
-        if (
-          !t.snapshot &&
-          !t.acceptedId &&
-          !selection(t) &&
-          (mode !== "agent" ||
-            t.modelKind ||
-            t.modelSubmissionStarted ||
-            t.modelTask ||
-            (t.requestBody && Object.hasOwn(JSON.parse(t.requestBody), "kind")))
-        ) {
+      case "resume":
+        if (chat) await run(chat.id, t, true);
+        break;
+      case "retry":
+        if (t.mode === "model") {
+          if (chat) await runModel(chat.id, t);
+          return;
+        }
+        if (!canReplayAgent(t, mode)) {
           setError(
-            "Original mode unclear. Only select Agent SDK for a known Agent request. Check saved tasks first.",
+            "Cannot verify the saved Agent request key. Check the original mode and task history.",
           );
           return;
         }
         if (chat) await run(chat.id, t, true);
     }
   }
-  function attachReference(reference: Reference) {
+  function attachReference(reference: Reference, artworkKey?: string) {
     const generatedImage =
       reference.source === "generated" && reference.mime.startsWith("image/");
     if (
@@ -1009,7 +1014,10 @@ function App() {
     if (busyRef.current || uploading) return false;
     try {
       uploads.attach(reference);
-      if (generatedImage) setRefining(true);
+      if (generatedImage) {
+        setRefining(true);
+        setDraftTarget({ url: reference.url, key: artworkKey });
+      }
       setError("");
       setReferenceNotice(
         reference.source === "url"
@@ -1022,13 +1030,60 @@ function App() {
       return false;
     }
   }
+  function focusRefinementDraft() {
+    requestAnimationFrame(() => {
+      const field = document.getElementById("prompt");
+      field?.focus({ preventScroll: true });
+      field?.closest(".composer")?.scrollIntoView({ block: "nearest" });
+    });
+  }
+
   const reuseGenerated =
     (request: number): UseReference =>
-    (media, name) => {
+    (media, name, artworkKey, choice) => {
       if (busyRef.current || uploading || waiting || unresolved(last)) return;
+      const existing = uploads.references.find(
+        (ref) => ref.source === "generated" && ref.url === media.url,
+      );
+      if (
+        existing &&
+        draftTarget?.url === media.url &&
+        draftTarget.key === artworkKey
+      ) {
+        focusRefinementDraft();
+        return;
+      }
+
+      const previous = uploads.references.find(
+        (ref) => ref.source === "generated" && ref.url === draftTarget?.url,
+      );
       try {
-        if (attachReference(generatedReference(media, name, request)))
-          document.getElementById("prompt")?.focus();
+        const reference = generatedReference(media, name, request);
+        const isImage = reference.mime.startsWith("image/");
+        const switching = previous && previous.url !== reference.url && isImage;
+        if (switching && !choice) return;
+        if (switching && choice === "replace") {
+          uploads.replace(previous, reference);
+          setReadyImages((current) => current.filter((ref) => ref !== previous));
+        } else if (existing && isImage) {
+          const issue = referenceIssue(existing);
+          if (issue) throw new Error(issue);
+        } else if (!attachReference(reference, artworkKey)) {
+          return;
+        }
+        if (isImage) {
+          setRefining(true);
+          setDraftTarget({ url: reference.url, key: artworkKey });
+          setError("");
+          setReferenceNotice(
+            switching
+              ? referenceLabel(previous) + (choice === "replace"
+                  ? " was removed from this draft."
+                  : " is still attached as a supporting reference.")
+              : "",
+          );
+        }
+        focusRefinementDraft();
       } catch (e) {
         setError((e as Error).message);
       }
@@ -1355,66 +1410,9 @@ function App() {
         </header>
         <main>
           {!chat && !sample ? (
-            <div className="welcome">
-              <div className="intro-studio">
-                <div className="intro-copy">
-                  <h1>
-                    Imagine it. <em>Frame it.</em>
-                  </h1>
-                  <p>Create an image or refine a reference.</p>
-                </div>
-                <StudioHero
-                  disabled={uploading || busy}
-                  onUse={(scene) => {
-                    chooseExample(scene);
-                    document.getElementById("prompt")?.focus();
-                  }}
-                />
-              </div>
-              <div className="welcome-composer">{composer()}</div>
-              <div className="gallery-title">
-                <h2>Inspiration</h2>
-                <span>Example prompts</span>
-              </div>
-              <div className="inspirations">
-                {examples.map((e) => (
-                  <button
-                    key={e.art}
-                    className="prompt-card"
-                    data-hint={e.prompt}
-                    aria-description={e.prompt}
-                    onPointerMove={(event) => {
-                      if (
-                        event.pointerType !== "mouse" ||
-                        !window.matchMedia(
-                          "(min-width: 761px) and (prefers-reduced-motion: no-preference)",
-                        ).matches
-                      )
-                        return;
-                      const card = event.currentTarget;
-                      const rect = card.getBoundingClientRect();
-                      const x = (event.clientX - rect.left) / rect.width;
-                      const y = (event.clientY - rect.top) / rect.height;
-                      card.style.setProperty("--rx", (0.5 - y) * 6 + "deg");
-                      card.style.setProperty("--ry", (x - 0.5) * 8 + "deg");
-                      card.style.setProperty("--light", x * 100 + "%");
-                      card.style.setProperty("--pan", (0.5 - x) * 6 + "%");
-                    }}
-                    onClick={() => {
-                      chooseExample(e);
-                      document.getElementById("prompt")?.focus();
-                    }}
-                  >
-                    <img src={"/inspiration/" + e.art + ".jpg"} alt="" />
-
-                    <span className="gallery-caption">
-                      {e.kind}
-                      <ArrowUpRight size={17} />
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
+            <Welcome disabled={uploading || busy} onChoose={chooseExample}>
+              {composer()}
+            </Welcome>
           ) : (
             <div className="thread" ref={thread}>
               {sample ? (
@@ -1463,7 +1461,34 @@ function App() {
                   </p>
                 </>
               ) : (
-                chat?.turns.map((t, index) => (
+                <ArtworkContext.Provider
+                  value={
+                    chat
+                      ? {
+                          turns: chat.turns,
+                          draftTarget: draftTarget && draftTargetReference
+                            ? {
+                                ...draftTarget,
+                                name: referenceLabel(draftTargetReference),
+                                request: draftTargetReference.sourceRequest,
+                              }
+                            : undefined,
+                          referenceLimitReason: (url) =>
+                            refs.length >= REFERENCE_LIMIT &&
+                            !refs.some((ref) =>
+                              ref.url === url &&
+                              ref.source === "generated" &&
+                              ref.mime.startsWith("image/"),
+                            )
+                              ? "Remove a reference before adding another."
+                              : undefined,
+                          refine: (art, choice) =>
+                            reuseGenerated(art.request)(art.file, art.name, art.key, choice),
+                        }
+                      : null
+                  }
+                >
+                {chat?.turns.map((t, index) => (
                   <React.Fragment key={t.id}>
                     <CreativeBrief
                       prompt={t.prompt}
@@ -1532,15 +1557,14 @@ function App() {
                             )}
                             <ArtifactCards
                               metricTurn={{ id: t.id, mode: t.mode }}
+                              label={resultLabel(t, index + 1)}
                               artifacts={t.modelTask.artifacts}
                               prompt={t.prompt}
                               onUseReference={reuseGenerated(index + 1)}
                               reuseDisabledReason={
-                                busy || uploading || unresolved(last)
+                                busy || uploading || waiting || unresolved(last)
                                   ? "Finish or recover the current task first."
-                                  : refs.length >= 4
-                                    ? "Remove a reference before adding another."
-                                    : undefined
+                                  : undefined
                               }
                             />
                             {t.modelTask.error && (
@@ -1561,14 +1585,14 @@ function App() {
                             )}
                             {!retiredModelTurn(t) && (
                               <button
-                                className="secondary"
+                                className="secondary refresh-media"
                                 disabled={busy}
                                 onClick={() => void refresh(t, true)}
                               >
                                 Refresh media links / Model API result
                               </button>
                             )}
-                            <p className="composer-hint">
+                            <p className="composer-hint model-receipt">
                               Result URLs can expire. Refreshing cannot
                               guarantee renewed links. Request ID:{" "}
                               {t.modelTask.id}
@@ -1591,16 +1615,15 @@ function App() {
                       <>
                         <AgentOutput
                           metricTurn={{ id: t.id, mode: t.mode }}
+                          label={resultLabel(t, index + 1)}
                           snapshot={t.snapshot}
                           observing={t === observedTurn}
                           prompt={t.prompt}
                           onUseReference={reuseGenerated(index + 1)}
                           reuseDisabledReason={
-                            refs.length >= 4
-                              ? "Use up to 4 references. Remove one before reusing another result."
-                              : busy || uploading || waiting || unresolved(last)
-                                ? "Finish or recover the current task before adding a generated reference."
-                                : undefined
+                            busy || uploading || waiting || unresolved(last)
+                              ? "Finish or recover the current task first."
+                              : undefined
                           }
                           onRefresh={() => void refresh(t, true)}
                           disabled={busy}
@@ -1623,7 +1646,7 @@ function App() {
                               execution policy. You can still refresh the task.
                             </p>
                           )}
-                        <p className="diagnostic">{usageLabel(t.snapshot)}</p>
+                        <p className="diagnostic usage">{usageLabel(t.snapshot)}</p>
                         {t.snapshot.fal.pending_submission && (
                           <div className="error">
                             Your answer was saved but execution could not
@@ -1711,7 +1734,7 @@ function App() {
                     )}
                     {!busy && recoveryAction(t, agentAnswerAllowed) && (
                       <button
-                        className="secondary"
+                        className="secondary recover-task"
                         onClick={() => void guarded(() => recover(t))}
                       >
                         <RotateCcw size={14} />
@@ -1720,19 +1743,20 @@ function App() {
                             retry:
                               t.mode === "model"
                                 ? "Recover saved Model API submission"
-                                : "Retry saved Agent request",
-                            answer: "Replay saved answer",
+                                : "Check saved Agent submission",
+                            answer: "Check saved answer",
                             refresh: "Refresh task state",
                             resume: "Resume existing task",
                           }[recoveryAction(t, agentAnswerAllowed)!]
                         }
                       </button>
                     )}
-                    {(((t.snapshot || t.acceptedId) && !terminal(t.snapshot)) ||
-                      (t.mode === "model" &&
-                        !retiredModelTurn(t) &&
-                        t.modelTask &&
-                        t.modelTask.status !== "COMPLETED")) && (
+                    {(!busy || t !== last) &&
+                      (((t.snapshot || t.acceptedId) && !terminal(t.snapshot)) ||
+                        (t.mode === "model" &&
+                          !retiredModelTurn(t) &&
+                          t.modelTask &&
+                          t.modelTask.status !== "COMPLETED")) && (
                       <button
                         className="secondary"
                         disabled={cancelling}
@@ -1744,13 +1768,19 @@ function App() {
                       </button>
                     )}
                   </React.Fragment>
-                ))
+                ))}
+                </ArtworkContext.Provider>
               )}
             </div>
           )}
         </main>
         {(chat || sample) && (
-          <div className="bottom-composer">{composer()}</div>
+          <div
+            className="bottom-composer"
+            data-quiet={!sample && !busy && !prompt && !refs.length && !refining && !urlOpen && !error}
+          >
+            {composer()}
+          </div>
         )}
       </div>
       {showToken && (
@@ -1838,6 +1868,7 @@ function App() {
           cancelling={cancelling}
           references={refs}
           refining={refining}
+          targetUrl={draftTarget?.url}
           onExitRefinement={() => {
             resetAttachments();
             setError("");
@@ -1858,6 +1889,7 @@ function App() {
             setReadyImages((current) =>
               current.filter((item) => item !== refs[index]),
             );
+            if (refs[index]?.url === draftTarget?.url) setDraftTarget(undefined);
             uploads.remove(refs[index]);
             setReferenceNotice("");
           }}

@@ -1,0 +1,757 @@
+/* Draft and thread share one working edge. Only short drafts can dock. */
+html:has(.bottom-composer[data-docked="true"]) {
+  scroll-padding-bottom: var(--draft-height);
+}
+.app :is(.thread, .bottom-composer) {
+  width: min(92%, 1040px);
+  max-width: none;
+}
+.app .thread {
+  padding-block: 24px 8px;
+}
+.app .bottom-composer {
+  margin-block: 0;
+  padding-block: 12px max(14px, env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, transparent, var(--canvas) 28px);
+  pointer-events: none;
+}
+.app .main .bottom-composer[data-docked="true"] {
+  position: sticky;
+  bottom: 0;
+}
+.bottom-composer > * {
+  pointer-events: auto;
+}
+.app .bottom-composer .writing-area {
+  padding: 14px 18px 10px;
+}
+.app .bottom-composer .writing-area textarea {
+  min-height: 36px;
+  max-height: min(18dvh, 162px);
+  font-size: 17px;
+}
+.app .bottom-composer .composer-tools {
+  padding-block: 8px;
+}
+.app .composer .character-count {
+  white-space: nowrap;
+  color: var(--quiet);
+}
+.app .composer .character-count[data-near-limit="true"] {
+  color: var(--accent);
+}
+.app .composer .send.stop {
+  min-width: 100px;
+  height: 42px;
+  gap: 8px;
+}
+.app .composer .composer-caption:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 0;
+  padding-top: 10px;
+}
+.composer-caption > span:first-child {
+  color: var(--accent);
+  letter-spacing: 0.07em;
+}
+.app .composer-caption .exit-edit {
+  font-size: 12px;
+  color: var(--muted);
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.app .composer .edit-intent,
+.app .composer .reference-notice {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 5px 16px;
+}
+.app .composer .reference-attachments {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 9px;
+  overflow: auto;
+  scrollbar-width: thin;
+  align-items: stretch;
+  max-height: min(28dvh, 190px);
+  overscroll-behavior: contain;
+  padding: 2px 2px 5px;
+  margin: 12px 12px 0;
+  scroll-snap-type: x proximity;
+}
+.app .composer .reference-card {
+  display: flex;
+  flex: 0 0 min(286px, 92%);
+  padding: 6px;
+  align-items: center;
+  gap: 10px;
+  scroll-snap-align: start;
+  background: var(--canvas);
+  box-shadow: none;
+  border: 1px solid var(--line);
+}
+.app .composer .reference-card:only-child {
+  flex-basis: min(100%, 375px);
+}
+.app .composer .reference-card .reference-preview {
+  width: 62px;
+  height: 60px;
+  flex: 0 0 62px;
+}
+.app .composer .reference-card[data-origin="generated"] {
+  border-color: #ffcbae66;
+  background: #2c2322;
+}
+.app .reference-card[data-preview="unavailable"] {
+  border-color: #a86859;
+}
+.app .reference-card[data-preview="pending"] .reference-preview {
+  border-style: dashed;
+}
+.app .reference-card .reference-details strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.app .reference-card .reference-details small,
+.app .reference-card .reference-warning {
+  font-size: 11.5px;
+  line-height: 1.4;
+  margin-top: 2px;
+}
+.app .reference-card .reference-details small:first-of-type {
+  color: var(--accent);
+}
+.app .reference-card .reference-details small:last-child {
+  color: var(--muted);
+}
+.app .composer .reference-card .icon-button {
+  background: transparent;
+  border: 0;
+  min-width: 40px;
+  border-radius: 50%;
+}
+.app .composer .reference-card .icon-button:hover:enabled {
+  background: var(--raised);
+}
+.app .composer .reference-card:focus-within {
+  border-color: var(--accent);
+}
+.app .composer .reference-card .icon-button:focus-visible {
+  outline-offset: -3px;
+}
+.app .thread .reference-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.app .thread .reference-attachments {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+}
+.app .thread .assistant-heading {
+  margin: 0 0 10px;
+  gap: 10px;
+}
+.app .thread .assistant-heading .brand-icon {
+  color: var(--accent);
+  border: 1px solid #ffcbae24;
+  background: #372925;
+  box-shadow: none;
+}
+.app .thread .assistant-heading small {
+  color: var(--muted);
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.app .thread .status:not([data-stage="true"]) {
+  margin-block: 6px 10px;
+}
+.app .thread .assistant-text {
+  margin-block: 9px;
+}
+.app .thread :is(.sample-art, .result) {
+  margin: 10px 0 6px;
+  box-shadow: 0 8px 28px #0002;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.app .thread .sample-art > img {
+  border-radius: 0;
+}
+.app .thread .results {
+  gap: 12px;
+}
+.app .thread .result {
+  container-type: inline-size;
+}
+.app .thread .result .image-preview:hover img {
+  transform: none;
+}
+.app .thread .result-footer .media-bar {
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-width: 0;
+}
+.result-footer .media-bar svg {
+  color: var(--accent);
+  flex: none;
+}
+.result-footer .media-bar span {
+  color: var(--text);
+  flex-wrap: wrap;
+}
+.result-footer .media-bar strong {
+  font-weight: 550;
+}
+.result-footer .media-bar small {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.app .thread .media-bar a {
+  color: var(--muted);
+  white-space: nowrap;
+  flex: none;
+}
+.app .thread .result-reference-action {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.app .thread .result-reference-action .secondary:enabled,
+.viewer-caption button.viewer-refine {
+  color: #261710;
+  background: var(--accent);
+  border: 0;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: var(--control);
+  box-shadow: none;
+  font-weight: 600;
+}
+.app .thread .result-reference-action .secondary:hover:enabled,
+.viewer-caption .viewer-refine:hover:enabled {
+  background: #ffe0ce;
+  color: #261710;
+}
+.thread .result .result-context summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  list-style: none;
+  min-height: 36px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.thread .result .result-context[open] svg {
+  transform: rotate(180deg);
+}
+.thread .result-context p {
+  margin: 0 0 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  color: var(--text);
+}
+.app .thread .result-warning {
+  padding: 6px 12px;
+  margin: 4px 0;
+  font-size: 13px;
+  border-radius: 2px 9px 9px 2px;
+}
+.app .thread .refresh-media {
+  background: none;
+  padding: 5px 0;
+  color: var(--accent);
+  font-size: 12px;
+  border: none;
+  min-height: 32px;
+  margin: 3px 14px 0 0;
+  box-shadow: none;
+}
+.app .thread .refresh-media:hover:enabled {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.thread .usage,
+.thread .model-receipt {
+  display: inline;
+  color: var(--quiet);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.thread .observation-notice:empty {
+  display: none;
+}
+.app .thread .recover-task {
+  border: 1px solid #ffcbae55;
+  background: #312621;
+  color: var(--accent);
+  min-height: 40px;
+}
+.thread .inspect-print {
+  background: #161216eb;
+  color: var(--text);
+  border: 1px solid #ffffff45;
+}
+.thread .inspect-print:hover {
+  background: var(--surface);
+  border-color: var(--accent);
+}
+@container (max-width:510px) {
+  .thread .result-footer .media-bar {
+    flex-basis: 100%;
+  }
+  .thread .result-footer .result-reference-action,
+  .thread .result-footer .secondary {
+    width: 100%;
+    justify-content: center;
+  }
+  .thread .result-footer .media-bar span {
+    font-size: 12px;
+  }
+  .thread .result-footer .media-bar small {
+    display: block;
+  }
+}
+/* Keep viewer controls outside the image, including in zoom mode. */
+.viewer-layout {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  background: #0e0c0ff5;
+}
+.viewer-tools,
+.viewer-caption,
+.viewer-step {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.viewer-tools,
+.viewer-caption {
+  padding: 12px clamp(12px, 3vw, 40px);
+  background: #161417;
+}
+.viewer-tools {
+  padding-top: max(12px, env(safe-area-inset-top));
+  border-bottom: 1px solid var(--line);
+}
+.viewer-tools strong {
+  margin-right: auto;
+  font: normal 23px/1.1 var(--display);
+  letter-spacing: -0.025em;
+}
+.viewer-tools :is(button, a):hover:enabled,
+.viewer-tools a:hover,
+.viewer-step button:hover:not([aria-disabled="true"]) {
+  background: var(--raised);
+  color: var(--accent);
+}
+.viewer-step button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.thread .print-view .viewer-tools a {
+  border-radius: 50%;
+  color: var(--text);
+  justify-content: center;
+}
+.viewer-image {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  place-items: center;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.thread .print-view .viewer-image img {
+  max-height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  min-width: 0;
+  min-height: 0;
+}
+.viewer-image [role="status"] {
+  position: absolute;
+  inset: auto;
+  font-size: 14px;
+}
+.viewer-image p {
+  padding: 18px;
+  line-height: 1.5;
+}
+.viewer-image[data-zoomed="true"] {
+  display: block;
+}
+.thread .print-view .viewer-image[data-zoomed="true"] img {
+  width: 180vw;
+  max-width: none;
+  height: auto;
+  max-height: none;
+}
+.viewer-caption {
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.viewer-brief {
+  flex: 1;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.viewer-step span {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.viewer-caption button.viewer-refine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  margin-left: auto;
+}
+.viewer-caption small {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (max-width: 760px) {
+  .app :is(.thread, .bottom-composer) {
+    width: calc(100% - 24px);
+  }
+  .app .thread {
+    padding-top: 16px;
+  }
+  .app .bottom-composer .writing-area {
+    padding: 10px 12px 4px;
+  }
+  .app .bottom-composer .writing-area textarea {
+    font-size: 16px;
+    min-height: 36px;
+  }
+  .app .composer .send.stop {
+    min-width: 44px;
+  }
+  .app .composer .send.stop span {
+    display: none;
+  }
+  .app .composer .reference-card .reference-preview {
+    width: 50px;
+    flex-basis: 50px;
+    height: 54px;
+  }
+  .app .composer .reference-card {
+    gap: 6px;
+  }
+  .app .composer .reference-attachments {
+    margin: 8px 6px 0;
+  }
+  .app .composer .reference-card:only-child {
+    flex-basis: 100%;
+  }
+  .app .composer .reference-card .icon-button {
+    min-width: 44px;
+  }
+  .app .composer .reference-card .reference-details small {
+    font-size: 11px;
+  }
+  .app .thread .brief-actions .reuse-brief {
+    padding-inline: 7px;
+  }
+  .app .thread .inspect-print {
+    right: 8px;
+    top: 8px;
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .thread .inspect-print span {
+    display: none;
+  }
+  .thread .result .result-context summary,
+  .app .thread .refresh-media {
+    min-height: 44px;
+  }
+  .viewer-tools strong {
+    font-size: 19px;
+  }
+  .viewer-brief {
+    order: -1;
+    flex-basis: 100%;
+  }
+  .viewer-caption .viewer-brief:first-child {
+    order: 0;
+    flex-basis: 0;
+  }
+  .app .thread .status {
+    line-height: 1.55;
+  }
+  .app .thread .usage,
+  .app .thread .model-receipt {
+    display: block;
+    margin: 0;
+  }
+  .app .composer .composer-caption:not([hidden]) {
+    margin-inline: 12px;
+    gap: 4px;
+  }
+  .app .composer .edit-intent {
+    margin-inline: 12px;
+    font-size: 12px;
+  }
+}
+
+/* A compact dock gives the result the stage until the user starts a draft. */
+.app .thread {
+  width: min(94%, 1220px);
+}
+.app .bottom-composer[data-quiet="true"]:not(:focus-within) .composer .writing-area {
+  padding-block: 8px 1px;
+}
+.app .bottom-composer[data-quiet="true"]:not(:focus-within) .composer textarea {
+  min-height: 28px;
+}
+.app .bottom-composer[data-quiet="true"]:not(:focus-within) .composer-tools {
+  padding-block: 4px;
+}
+
+.request-results {
+  min-width: 0;
+  margin-block: 16px 12px;
+}
+.result-group-heading {
+  display: flex;
+  gap: 8px 20px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.result-group-heading h3 {
+  font: normal 21px/1.2 var(--display);
+  margin: 0;
+}
+.result-group-heading span {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.app .thread .request-results .result {
+  margin: 0;
+  min-width: 0;
+}
+.result-layout {
+  --result-preview-height: clamp(260px, calc(100svh - var(--draft-height, 112px) - 210px), 820px);
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.result-layout[data-has-picker="true"] {
+  --result-preview-height: clamp(220px, calc(100svh - var(--draft-height, 112px) - 270px), 740px);
+}
+.result-layout > .result-stage {
+  min-width: 0;
+}
+/* Keep the stage stable while a different result loads. The image stays uncropped. */
+.app .thread .result-stage .image-preview {
+  height: var(--result-preview-height);
+  display: grid;
+  place-items: center;
+}
+.app .thread .result-stage .image-preview img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: 100%;
+  object-fit: contain;
+}
+.app .thread .result-stage .result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.app .thread .result-stage .inspect-action {
+  position: static;
+  width: auto;
+  min-height: 40px;
+  border-radius: var(--control);
+  padding-inline: 12px;
+}
+.app .thread .result-stage .inspect-action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.app .thread .result-stage .inspect-action span {
+  display: inline;
+}
+.app .thread .result-stage .result-reference-action {
+  min-width: 0;
+}
+.app .thread .result-stage .result-reference-action small {
+  display: block;
+  max-width: 24ch;
+  line-height: 1.4;
+  margin-top: 4px;
+}
+@media (max-width: 760px) {
+  .app .thread .result-stage .result-reference-action small {
+    max-width: none;
+  }
+}
+.result-picker {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 3px 4px 5px;
+}
+.app .thread .result-thumbnail {
+  flex: 0 0 88px;
+  display: grid;
+  gap: 4px;
+  padding: 4px 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+  cursor: pointer;
+}
+.app .thread .result-thumbnail:hover {
+  border-color: var(--muted);
+}
+.app .thread .result-thumbnail[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: #372824;
+}
+.result-thumbnail-image {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  background: var(--canvas);
+  border-radius: 5px;
+}
+.app .thread .result-thumbnail-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+}
+.app .thread .artwork-draft-badge {
+  display: inline-flex;
+  width: max-content;
+  border-radius: 4px;
+  padding: 2px 5px;
+  background: #ffcbae;
+  color: #28170f;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.result-thumbnail-image .artwork-draft-badge {
+  position: absolute;
+  bottom: 3px;
+  left: 3px;
+  pointer-events: none;
+}
+@media (min-width: 761px) and (max-height: 760px) {
+  .result-layout[data-has-picker="true"] {
+    --result-preview-height: clamp(160px, calc(100svh - var(--draft-height, 112px) - 190px), 550px);
+    grid-template-columns: 106px minmax(0, 1fr);
+    align-items: start;
+  }
+  .result-layout > .result-picker {
+    flex-direction: column;
+    max-height: var(--result-preview-height);
+    overflow: auto;
+  }
+  .app .thread .result-layout .result-thumbnail {
+    flex: none;
+  }
+}
+.request-results > :is(.result-context, .trace) {
+  margin-top: 7px;
+}
+.request-results > :is(.result-context, .trace) summary {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.request-results .trace ul {
+  margin-block: 0 8px;
+  padding-left: 18px;
+}
+.app .composer .reference-lists[data-has-target="true"] {
+  display: grid;
+  grid-template-columns: minmax(230px, 0.42fr) minmax(0, 1fr);
+  align-items: start;
+}
+.app .composer .target-reference .reference-card {
+  flex-basis: 100%;
+  background: #372824;
+  border-color: #ffcbae80;
+}
+.app .composer .target-reference .reference-details strong {
+  color: var(--accent);
+}
+@media (max-width: 760px) {
+  .app .thread {
+    width: calc(100% - 24px);
+  }
+  .result-layout {
+    --result-preview-height: clamp(190px, 38svh, 420px);
+  }
+  .result-layout[data-has-picker="true"] {
+    --result-preview-height: clamp(142px, calc(100svh - var(--draft-height, 112px) - 252px), min(42svh, 420px));
+  }
+  .app .thread .result-stage .result-actions {
+    width: 100%;
+  }
+  .app .thread .result-stage .result-actions > * {
+    flex: 1 1 auto;
+  }
+  .app .thread .result-stage .result-actions .inspect-action {
+    min-height: 44px;
+  }
+  .app .thread .result-thumbnail {
+    flex-basis: 76px;
+  }
+  .app .composer .reference-lists[data-has-target="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app .composer .target-reference .reference-preview {
+    height: 42px;
+  }
+  .request-results > :is(.result-context, .trace) summary {
+    min-height: 44px;
+  }
+}

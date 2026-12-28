@@ -37,7 +37,36 @@ export function StudioHero({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
+  const [displayed, setDisplayed] = useState<number | null>(null);
+  const [visited, setVisited] = useState(() => new Set([0]));
+  const [error, setError] = useState(false);
   const scene = scenes[index];
+  useEffect(() => {
+    let cancelled = false;
+    setError(false);
+
+    Promise.all(
+      scene.layers.map((layer) => {
+        const image = new Image();
+        image.src = "/inspiration/" + layer + ".webp";
+        return image.decode();
+      }),
+    ).then(
+      () => {
+        if (cancelled) return;
+        setVisited((previous) =>
+          previous.has(index) ? previous : new Set(previous).add(index),
+        );
+        setDisplayed(index);
+      },
+      () => {
+        if (!cancelled) setError(true);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [index, scene]);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     const el = host.current!;
@@ -83,53 +112,72 @@ export function StudioHero({
           e.currentTarget.style.removeProperty("--lift");
         }}
       >
-        {scenes.map((item, i) => (
-          <div
-            className="panorama"
-            key={item.art}
-            data-scene={item.art}
-            data-active={i === index}
-          >
-            {item.layers.map((layer, n) => (
+        {scenes.map(
+          (item, i) =>
+            visited.has(i) && (
               <div
-                key={layer}
-                className={["frame-back", "frame-core", "frame-front"][n]}
-                style={{
-                  backgroundImage: "url(/inspiration/" + layer + ".webp)",
-                }}
-              />
-            ))}
-          </div>
-        ))}
+                className="panorama"
+                key={item.art}
+                data-scene={item.art}
+                data-active={i === displayed}
+              >
+                {item.layers.map((layer, n) => (
+                  <div
+                    key={layer}
+                    className={["frame-back", "frame-core", "frame-front"][n]}
+                    style={{
+                      backgroundImage: "url(/inspiration/" + layer + ".webp)",
+                    }}
+                  />
+                ))}
+              </div>
+            ),
+        )}
       </div>
       <div
+        className="scene-controls"
         role="group"
         aria-label="Inspiration scenes"
-        className="scene-switch"
       >
-        <button
-          type="button"
-          aria-label="Previous scene"
-          onClick={() => step(-1)}
-        >
-          <ChevronLeft size={16} />
-        </button>
-        <span aria-live="polite" aria-atomic="true">
-          <span className="scene-name">{scene.kind} </span>
-          {index + 1} / {scenes.length}
+        <span className="sr-only" aria-live="polite" aria-atomic="true">
+          {error
+            ? "Preview unavailable"
+            : displayed !== index
+              ? "Loading scene..."
+              : scene.kind}
         </span>
-        <button type="button" aria-label="Next scene" onClick={() => step(1)}>
-          <ChevronRight size={16} />
+        <div className="scene-nav" data-hint={scene.kind}>
+          <button
+            type="button"
+            aria-label="Previous scene"
+            onClick={() => step(-1)}
+          >
+            <ChevronLeft size={17} />
+          </button>
+          <span aria-label={`Scene ${index + 1} of ${scenes.length}`}>
+            {scenes.map((item, i) => (
+              <i key={item.art} data-current={i === index} />
+            ))}
+          </span>
+          <button type="button" aria-label="Next scene" onClick={() => step(1)}>
+            <ChevronRight size={17} />
+          </button>
+        </div>
+        <button
+          className="scene-use"
+          type="button"
+          aria-busy={!error && index !== displayed}
+          disabled={disabled || error || index !== displayed}
+          onClick={() => onUse(scene)}
+        >
+          {error
+            ? "Preview unavailable"
+            : displayed !== null && index !== displayed
+              ? "Loading scene..."
+              : "Use scene prompt"}{" "}
+          <ArrowUpRight size={15} />
         </button>
       </div>
-      <button
-        className="load-art"
-        type="button"
-        disabled={disabled}
-        onClick={() => onUse(scene)}
-      >
-        Use scene prompt <ArrowUpRight size={15} />
-      </button>
     </>
   );
 }

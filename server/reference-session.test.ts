@@ -599,3 +599,34 @@ test("reusing saved references keeps provenance and expiry and performs no uploa
   assert.equal(session.references.length, 1);
   assert.equal(original.length, 2);
 });
+
+test("replacing a target at the reference limit preserves other attachments", () => {
+  const { session, calls } = fixture();
+  const ref = (name: string): Reference => ({
+    source: "generated", url: "https://example.invalid/" + name + ".png",
+    mime: "image/png", name,
+  });
+  for (const name of ["light", "previous", "palette", "material"]) {
+    session.attach(ref(name));
+  }
+  const before = session.references;
+  session.replace(before[1], ref("next"));
+  assert.deepEqual(session.references.map(({ name }) => name), ["light", "next", "palette", "material"]);
+  assert.equal(session.references[0], before[0]);
+  assert.equal(session.references[3], before[3]);
+
+  session.replace(session.references[1], session.references[2]);
+  assert.deepEqual(session.references.map(({ name }) => name), ["light", "palette", "material"]);
+  assert.equal(calls(), 0);
+});
+
+test("failed replacement leaves the old reference and the rest of the draft intact", () => {
+  const { session } = fixture();
+  session.attach({ source: "generated", url: "https://example.invalid/old.png", mime: "image/png" });
+  const before = session.references;
+  assert.throws(() => session.replace(before[0], {
+    source: "generated", url: "https://example.invalid/new.png", mime: "image/png",
+    url_expires_at: "2000-01-01T00:00:00.000Z",
+  }), /expired/);
+  assert.equal(session.references, before);
+});

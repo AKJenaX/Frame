@@ -1,16 +1,17 @@
 import { useLayoutEffect, useRef } from "react";
-import { followAfterScroll } from "./scroll";
+import { canDockComposer, followAfterScroll } from "./scroll";
 
 export function useConversationScroll(
   conversation: string | null,
   revision: unknown,
+  sample = false,
 ) {
   const content = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const previousTop = useRef(0);
   const previousConversation = useRef(conversation);
   const follow = () => {
-    if (!following.current || !content.current) return;
+    if (sample || !following.current || !content.current) return;
     // Instant scrolling avoids queued smooth-scroll animations during streaming,
     // including on mobile and for users who prefer reduced motion.
     window.scrollTo({
@@ -41,20 +42,46 @@ export function useConversationScroll(
       following.current = true;
       previousConversation.current = conversation;
     }
-    follow();
-  }, [conversation, revision]);
+    if (sample) window.scrollTo(0, 0);
+    else follow();
+  }, [conversation, revision, sample]);
   useLayoutEffect(() => {
     if (!content.current || typeof ResizeObserver === "undefined") return;
     let frame = 0;
+    const dock = content.current.closest("main")?.nextElementSibling;
+    const root = document.documentElement;
+    // A tall draft or open software keyboard can leave too little space.
+    function measureDock() {
+      if (
+        !(dock instanceof HTMLElement) ||
+        !dock.classList.contains("bottom-composer")
+      )
+        return;
+      const height = dock.offsetHeight;
+      const sticky =
+        !sample &&
+        canDockComposer(
+          height,
+          window.visualViewport?.height ?? window.innerHeight,
+        );
+      dock.dataset.docked = String(sticky);
+      root.style.setProperty("--draft-height", (sticky ? height : 0) + "px");
+    }
     const observer = new ResizeObserver(() => {
+      measureDock();
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(follow);
     });
     observer.observe(content.current);
+    if (dock) observer.observe(dock);
+    measureDock();
+    window.visualViewport?.addEventListener("resize", measureDock);
     return () => {
       observer.disconnect();
+      window.visualViewport?.removeEventListener("resize", measureDock);
+      root.style.removeProperty("--draft-height");
       cancelAnimationFrame(frame);
     };
-  }, [conversation]);
+  }, [conversation, sample]);
   return content;
 }

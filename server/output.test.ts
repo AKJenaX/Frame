@@ -371,7 +371,7 @@ test("ordered input controls restore saved clarification and approval decisions"
     }),
   );
   assert.match(decision, /Saved decision:.*approve/);
-  assert.match(decision, /Replay saved answer/);
+  assert.match(decision, /Check saved answer/);
 });
 
 test("partial failures retain operation and response error details without disturbing stale-snapshot guards", () => {
@@ -558,4 +558,42 @@ test("history sections use local dates across month boundaries", () => {
     "Past week",
   );
   assert.equal(historyPeriod(0, now), "Earlier");
+});
+
+test("settled request groups its images once and retains interleaved narrative", () => {
+  const another = {
+    ...artifact,
+    id: "evening",
+    files: [
+      {
+        role: "result",
+        url: "https://example.com/evening.png",
+        mime_type: "image/png",
+      },
+    ],
+  } satisfies AgentArtifact;
+  const state = snapshot([
+    artifact,
+    message("between", "An alternate direction"),
+    another,
+  ]);
+  const live = render(state);
+  assert.equal(live.match(/class="request-results"/g)?.length, 2);
+  assert.ok(live.indexOf("city.png") < live.indexOf("An alternate direction"));
+  assert.ok(
+    live.indexOf("An alternate direction") < live.indexOf("evening.png"),
+  );
+
+  const completed = render({ ...state, status: "completed" });
+  assert.equal(completed.match(/class="request-results"/g)?.length, 1);
+  assert.match(completed, /2 results/);
+  assert.equal(completed.match(/class="image-preview"/g)?.length, 1);
+  assert.equal(completed.match(/Refine this image/g)?.length, 1);
+  assert.match(completed, /aria-label="Preview image in studio" disabled/);
+  assert.match(completed, /aria-label="Select Image 1" aria-pressed="true"/);
+  assert.match(completed, /aria-label="Select Image 2" aria-pressed="false"/);
+
+  assert.match(completed, /Artifact image/);
+  assert.match(completed, /Artifact evening/);
+  assert.match(completed, /An alternate direction/);
 });

@@ -16,9 +16,10 @@ export function loginPage(res: Response, status = 200, error = "") {
 <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg">
 <title>Frame Studio | AI Creative Studio</title>
 <style nonce="${nonce}">
+  :root { --accent:#ffcbae; --paper:#faf5f1; --edge:#ffe1d22b; --display:Georgia,"Times New Roman",serif }
   * { box-sizing:border-box }
   body {
-    margin:0; background:#17131f; color:#faf6f3; color-scheme:dark;
+    margin:0; background:#17131f; color:var(--paper); color-scheme:dark;
     font:16px/1.45 "Segoe UI",system-ui,sans-serif;
   }
   .scene, .scene div, .scene::after { position:absolute; inset:0; pointer-events:none }
@@ -47,9 +48,9 @@ export function loginPage(res: Response, status = 200, error = "") {
     padding:40px clamp(48px,10vw,210px);
   }
   form {
-    width:min(100%,410px); padding:38px; border:1px solid #ffffff29; border-radius:26px;
-    background:linear-gradient(145deg,#27212ae8,#121116f5 85%);
-    backdrop-filter:blur(24px); box-shadow:0 28px 76px #0a06194d,inset 0 1px #ffdbc322;
+    width:min(100%,432px); padding:clamp(32px,3vw,44px); border:1px solid var(--edge); border-radius:24px;
+    background:linear-gradient(150deg,#2b2229f0,#121115f7 82%);
+    backdrop-filter:blur(12px); box-shadow:0 28px 76px #0a06194d,inset 0 1px #ffdbc322;
   }
   .brand { display:flex; align-items:center; gap:18px; font-size:29px; font-weight:700; letter-spacing:-1.4px }
   .mark {
@@ -73,8 +74,8 @@ export function loginPage(res: Response, status = 200, error = "") {
   form:focus-within .mark { transform:perspective(180px) rotateY(-22deg) rotateX(12deg) rotateZ(-9deg) }
   form:focus-within .mark i:first-child { transform:translateZ(-11px) }
   form:focus-within .mark i:last-child { transform:translateZ(11px) }
-  h1 { margin:34px 0 6px; font-size:34px; font-weight:600; line-height:1.15; letter-spacing:-1.5px }
-  h1 em { font:italic 1.1em Georgia,serif; color:#ffd2b5 }
+  h1 { margin:42px 0 10px; font:400 clamp(37px,3vw,44px)/1.06 var(--display); letter-spacing:-.045em }
+  h1 em { font-style:italic; color:var(--accent) }
   p { margin:0 0 28px; color:#c9c2c5; font-size:14px }
   [role=alert] { padding:10px 12px; margin-bottom:18px; background:#422725; color:#ffd3bf; border-radius:10px }
   label { display:block; margin:18px 0 8px; font-size:14px; font-weight:550 }
@@ -89,14 +90,14 @@ export function loginPage(res: Response, status = 200, error = "") {
   }
   #password { padding-right:48px }
   input:is(:autofill, :-webkit-autofill) {
-    -webkit-text-fill-color:#faf6f3; caret-color:#ffceb1;
+    -webkit-text-fill-color:var(--paper); caret-color:#ffceb1;
     box-shadow:inset 0 0 0 60px #282126;
   }
   input:is(:autofill, :-webkit-autofill):focus {
     border-color:#ffbe98;
     box-shadow:inset 0 0 0 60px #282126,0 0 0 3px #ffbb951f;
   }
-  input:hover { border-color:#ffffff66 }
+  input:not(:focus):hover { border-color:#ffffff66 }
   input:focus { outline:none; border-color:#ffbe98; box-shadow:0 0 0 3px #ffbb951f }
   button { cursor:pointer; display:flex; align-items:center; justify-content:center }
   button:focus-visible { outline:2px solid #ffbe98; outline-offset:2px }
@@ -104,11 +105,12 @@ export function loginPage(res: Response, status = 200, error = "") {
   .reveal:hover { color:#ffd2b5 }
   [hidden],.reveal[aria-pressed=false] .slash { display:none }
   .enter {
-    width:100%; height:50px; gap:10px; margin-top:28px; background:#ffceb1; color:#231812;
+    width:100%; height:50px; gap:10px; margin-top:28px; background:var(--accent); color:#231812;
     font-weight:650; box-shadow:inset 0 1px #ffffff70,0 5px 18px #ed945212;
   }
+  .enter { transition:background .18s,transform .18s }
   .enter:hover { background:#ffdbbf }
-  .enter:active { background:#ffbb95 }
+  .enter:active { background:#ffbb95; transform:translateY(1px) }
   .enter svg { transition:transform .2s }
   .enter:hover svg { transform:translateX(3px) }
   @media(min-width:761px) and (max-width:980px) {
@@ -119,7 +121,7 @@ export function loginPage(res: Response, status = 200, error = "") {
   @media(max-width:760px) {
     main { justify-items:center; align-items:end; padding:clamp(90px,23svh,260px) 16px 24px }
     form { padding:26px 24px; border-radius:22px }
-    h1 { margin-top:24px; font-size:30px }
+    h1 { margin-top:24px; font-size:clamp(31px,9vw,38px) }
     p { margin-bottom:22px }
     .sky svg { display:none }\n    .scene div { background-position:72% center; background-size:auto clamp(330px,55svh,540px); background-repeat:no-repeat; background-position-y:top }
     .scene::after { background:linear-gradient(transparent min(32svh,300px),#17131f min(51svh,505px)) }
@@ -130,6 +132,7 @@ export function loginPage(res: Response, status = 200, error = "") {
     h1 { margin-top:16px }
     p { margin-bottom:14px }
   }
+  @media(prefers-reduced-motion:reduce) { * {transition:none!important} }
   @media(prefers-reduced-motion:no-preference) {
     @keyframes settle { from { scale:1.045 } to { scale:1 } }
     @keyframes light { from { opacity:.65; transform:translateY(8px) } to { opacity:1; transform:none } }

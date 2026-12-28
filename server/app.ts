@@ -1,3 +1,7 @@
+import {
+  SubmissionReceipts, ReceiptStorageError, receiptUnknown,
+} from "./submission-receipts.js";
+import { prepareEditInput } from "./edit-target.js";
 import { inFlight } from "./in-flight.js";
 import { artifactMetrics } from "./metrics.js";
 import express from "express";
@@ -24,10 +28,12 @@ export function createApp(
   client: ReturnType<typeof createFalClient>,
   env: NodeJS.ProcessEnv,
   queueFactory?: Parameters<typeof createModelRouter>[0],
+  receipts = new SubmissionReceipts(),
 ) {
   const app = express();
-  const guard = agentGuard(() =>
-    permitted("agent", env.FRAME_EXECUTION ?? "both"),
+  const guard = agentGuard(
+    () => permitted("agent", env.FRAME_EXECUTION ?? "both"),
+    receipts,
   );
   const agent = client.agent;
   const responses =
@@ -82,8 +88,11 @@ export function createApp(
   app.use("/api", express.json({ limit: "16mb" }));
   app.use(
     "/api/models",
-    createModelRouter(queueFactory, 30000, () =>
-      permitted("model", env.FRAME_EXECUTION ?? "both"),
+    createModelRouter(
+      queueFactory,
+      30000,
+      () => permitted("model", env.FRAME_EXECUTION ?? "both"),
+      receipts,
     ),
   );
 
@@ -126,9 +135,14 @@ export function createApp(
   app.post("/api/responses", guard, async (req, res, next) => {
     try {
       const body: z.infer<typeof command> = res.locals.command;
+      const edit = prepareEditInput(
+        body.prompt,
+        body.references,
+        body.editTargetIndex,
+      );
       const content = [
-        { type: "input_text" as const, text: body.prompt },
-        ...body.references.map((ref) =>
+        { type: "input_text" as const, text: edit.prompt },
+        ...edit.references.map((ref) =>
           ref.mime.startsWith("image/")
             ? { type: "input_image" as const, image_url: ref.url }
             : {
@@ -156,8 +170,15 @@ export function createApp(
     } catch (e) {
       if (res.headersSent) res.end();
       else next(e);
-    } finally {
-      res.locals.finishMutation();
+    }
+  });
+  app.get("/api/responses/submissions/:key", (req, res) => {
+    const key = z.uuid().parse(req.params.key);
+    const outcome = receipts.get("agent", key)?.outcome;
+    if (outcome?.type === "agent") {
+      res.json({ responseId: outcome.responseId });
+    } else {
+      res.status(410).json({ error: receiptUnknown });
     }
   });
   app.get("/api/responses/:id", async (req, res, next) => {
@@ -237,12 +258,11 @@ export function createApp(
         },
         { idempotencyKey: body.key },
       );
+      res.locals.accept(answered.id);
       responses.forget(res.locals.readScope, id);
       res.json(await view(res.locals.readScope, answered));
     } catch (e) {
       next(e);
-    } finally {
-      res.locals.finishMutation();
     }
   });
   // Random, non-authorizing scope marker. Access middleware rotates readScope
@@ -298,6 +318,10 @@ export function createApp(
           });
         return;
       }
+      if (err instanceof ReceiptStorageError) {
+        res.status(503).json({ error: err.message });
+        return;
+      }
       const rejected =
         _req.path === "/api/upload" ? { uploadRejected: true } : {};
       if (err instanceof InputError) {
@@ -322,8 +346,15 @@ export function createApp(
         /^(resp_[a-zA-Z0-9_-]{1,190}|[0-9a-f-]{36})$/i.test(err.responseId)
           ? err.responseId
           : undefined;
-      if (_req.path === "/api/responses" && responseId)
-        res.locals.accept?.(responseId);
+      if (responseId && res.locals.accept) {
+        try {
+          res.locals.accept(responseId);
+        } catch (receiptError) {
+          if (!(receiptError instanceof ReceiptStorageError)) throw receiptError;
+          res.status(503).json({ error: receiptError.message, responseId });
+          return;
+        }
+      }
       res.status(failure.status).json({
         ...rejected,
         ...(failure.status === 403 && _req.path.startsWith("/api/responses")

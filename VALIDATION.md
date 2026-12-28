@@ -1,5 +1,11 @@
 # Frame — Validation
 
+## Creative workspace and recovery release
+
+The release candidate on frame/persistent-submission-receipts passed 195 tests, the frontend and server TypeScript checks, and the production build. Local route tests used fake provider clients to verify edit-target payloads, durable receipt recovery after reopening the database, and rejection of duplicate submissions. In the built studio, the inspiration prompt, keyboard artwork selection, viewer, and both refinement choices worked with illustrative local artwork. The short mobile view had no horizontal overflow.
+
+The local backend ran without a provider key and reported both execution paths disabled. These checks do not establish hosted generation, model routing compliance, or a provider's interpretation of the edit target. Production submission recovery requires FRAME_RECEIPTS_PATH on a private persistent disk.
+
 ## Submission checks
 
 At application revision `3fb0618`, 172 tests passed with no failures or skips on Node 24.24.0. Both TypeScript checks, server compilation and the Vite production build passed. Tests used local fixtures. Public checks reached the GitHub repository, write-up and hosted login page. These checks establish neither provider authorization nor live generation.

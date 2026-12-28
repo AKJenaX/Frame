@@ -1,3 +1,4 @@
+import { validEditTarget } from "./edit-target.js";
 import { z } from "zod";
 export class InputError extends Error {
   constructor(
@@ -83,12 +84,22 @@ export const reference = z.object({
     "video/webm",
   ]),
 });
-export const command = z.object({
-  prompt: z.string().trim().min(1).max(8000),
-  previousId: z.string().max(200).optional(),
-  references: z.array(reference).max(4).default([]),
-  key: z.uuid(),
-});
+export const command = z
+  .object({
+    prompt: z.string().trim().min(1).max(8000),
+    previousId: z.string().max(200).optional(),
+    references: z.array(reference).max(4).default([]),
+    key: z.uuid(),
+    editTargetIndex: z.number().int().nonnegative().optional(),
+  })
+  .refine(
+    ({ references, editTargetIndex }) =>
+      validEditTarget(references, editTargetIndex),
+    {
+      path: ["editTargetIndex"],
+      message: "The edit target must be an attached image.",
+    },
+  );
 export function safeUrl(value: string) {
   try {
     return new URL(value).protocol === "https:";

@@ -10,12 +10,14 @@ import {
 function ReferenceCard({
   reference,
   index,
+  target,
   onRemove,
   onImageReady,
   disabled,
 }: {
   reference: Reference;
   index: number;
+  target: boolean;
   onImageReady?: (ref: Reference, ready: boolean) => void;
   onRemove?: (index: number) => void;
   disabled?: boolean;
@@ -36,10 +38,25 @@ function ReferenceCard({
   const issue = referencePreviewIssue(reference, failed);
   const video = reference.mime.startsWith("video/");
   return (
-    <li className="reference-card">
+    <li
+      className="reference-card"
+      data-refinement-target={target || undefined}
+      data-origin={reference.source}
+      data-preview={
+        pending
+          ? "pending"
+          : issue
+            ? "unavailable"
+            : loaded
+              ? "ready"
+              : "loading"
+      }
+    >
       <div className="reference-preview">
         {issue ? (
-          <span aria-label="Preview unavailable">
+          <span
+            aria-label={pending ? "Preview pending" : "Preview unavailable"}
+          >
             {video ? <Film size={22} /> : <Image size={22} />}
           </span>
         ) : video ? (
@@ -65,9 +82,9 @@ function ReferenceCard({
         )}
       </div>
       <div className="reference-details">
-        <strong title={label}>{label}</strong>
+        <strong title={label}>{target ? "Editing " + label : label}</strong>
         <small>
-          {referenceSource(reference)} ·{" "}
+          {pending ? "Local file" : referenceSource(reference)} ·{" "}
           {onRemove
             ? reference.mime.split("/")[1].toUpperCase()
             : reference.mime}
@@ -93,6 +110,7 @@ function ReferenceCard({
         <button
           type="button"
           className="icon-button"
+          data-reference-index={index}
           aria-label={`Remove reference ${index + 1}: ${label}`}
           disabled={disabled}
           onClick={() => onRemove(index)}
@@ -106,44 +124,78 @@ function ReferenceCard({
 
 export function ReferenceAttachments({
   references,
+  targetIndex = -1,
   onLastRemove,
   onRemove,
   onImageReady,
   disabled,
 }: {
   references: Reference[];
+  targetIndex?: number;
   onLastRemove?: () => void;
   onImageReady?: (ref: Reference, ready: boolean) => void;
   onRemove?: (index: number) => void;
   disabled?: boolean;
 }) {
-  const list = useRef<HTMLUListElement>(null);
+  const lists = useRef<HTMLDivElement>(null);
   if (!references.length) return null;
-  return (
+  const card = (reference: Reference, index: number) => (
+    <ReferenceCard
+      key={reference.localId ?? "legacy-" + index + ":" + reference.url}
+      reference={reference}
+      index={index}
+      target={index === targetIndex}
+      onRemove={
+        onRemove &&
+        ((index) => {
+          const buttons = Array.from(
+            lists.current?.querySelectorAll("li > button") ?? [],
+          );
+          const position = buttons.findIndex(
+            (button) =>
+              button.getAttribute("data-reference-index") === String(index),
+          );
+          const next = buttons[position + 1] ?? buttons[position - 1];
+          if (next instanceof HTMLElement && next !== document.activeElement)
+            next.focus();
+          else onLastRemove?.();
+          onRemove(index);
+        })
+      }
+      onImageReady={onImageReady}
+      disabled={disabled}
+    />
+  );
+  const target = references[targetIndex];
+  const otherCards = references.map((reference, index) =>
+    index === targetIndex ? null : card(reference, index),
+  );
+  const attachments = (
     <ul
       className="reference-attachments"
-      ref={list}
-      aria-label={onRemove ? "Attached references" : "Submitted references"}
+      aria-label={
+        target
+          ? "Additional references"
+          : onRemove
+            ? "Attached references"
+            : "Submitted references"
+      }
     >
-      {references.map((reference, index) => (
-        <ReferenceCard
-          key={reference.localId ?? `legacy-${index}`}
-          reference={reference}
-          index={index}
-          onRemove={
-            onRemove &&
-            ((index) => {
-              const buttons = list.current?.querySelectorAll("li > button");
-              const next = buttons?.[index + 1] ?? buttons?.[index - 1];
-              if (next instanceof HTMLElement) next.focus();
-              else onLastRemove?.();
-              onRemove(index);
-            })
-          }
-          onImageReady={onImageReady}
-          disabled={disabled}
-        />
-      ))}
+      {otherCards}
     </ul>
+  );
+  if (!onRemove) return attachments;
+  return (
+    <div className="reference-lists" data-has-target={!!target} ref={lists}>
+      {target && (
+        <ul
+          className="reference-attachments target-reference"
+          aria-label="Refinement target"
+        >
+          {card(target, targetIndex)}
+        </ul>
+      )}
+      {(!target || references.length > 1) && attachments}
+    </div>
   );
 }

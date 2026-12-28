@@ -41,6 +41,7 @@ export type Turn = {
   id: string;
   prompt: string;
   references: Reference[];
+  editTargetIndex?: number;
   key: string;
   previousId?: string;
   acceptedId?: string;

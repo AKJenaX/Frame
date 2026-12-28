@@ -118,6 +118,20 @@ export function generatedReference(
   };
 }
 
+export function refinementTargetIndex(
+  references: readonly Reference[],
+  targetUrl?: string,
+) {
+  if (!targetUrl) return undefined;
+  const index = references.findIndex(
+    (ref) =>
+      ref.url === targetUrl &&
+      ref.source === "generated" &&
+      ref.mime.startsWith("image/"),
+  );
+  return index >= 0 ? index : undefined;
+}
+
 // Only new submissions use this projection. Frozen retry bodies stay untouched.
 export function referenceInputs(references: Reference[]) {
   return references.map(({ url, mime }) => ({ url, mime }));

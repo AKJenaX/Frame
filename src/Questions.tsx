@@ -25,8 +25,8 @@ export function Questions({
         <p>{request.prompt}</p>
         {saved?.answer.kind === "approval" && (
           <p>
-            Saved decision: {saved.answer.decision}. Use Replay saved answer
-            below to recover this decision.
+            Saved decision: {saved.answer.decision}. Use Check saved answer
+            below to see the current task state.
           </p>
         )}
         <div className="row">

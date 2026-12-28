@@ -83,6 +83,7 @@ Use an ignored root `.env` for local settings or the host’s server environment
 | --- | --- |
 | `FAL_KEY` | Server-only credential for authorized fal operations. Omit for sample-only review. |
 | `FRAME_EXECUTION` | Set `none` for review or `agent` for authorized Agent-only creation and answers. Omitting it enables both paths by default. Unknown values block new execution. |
+| FRAME_RECEIPTS_PATH | Private SQLite file for submission receipts. Local default is .frame-data/submissions.sqlite. Required for new submissions in production. |
 | `NODE_ENV` | Production mode requires valid reviewer configuration and HTTPS. |
 | `REVIEWER_USERNAME` | Exact, case-sensitive login ID for the shared reviewer account. |
 | `REVIEWER_PASSWORD_HASH` | Hex-encoded 16-byte salt and 64-byte scrypt digest separated by a colon. Use N=32768, r=8, p=3 and 64 MiB maximum memory. |
@@ -91,6 +92,12 @@ Use an ignored root `.env` for local settings or the host’s server environment
 | `APP_ACCESS_TOKEN` | Legacy access gate for shared development without reviewer login. Production uses reviewer sessions. |
 
 Agent-only policy blocks new Direct Model submissions. No Agent error triggers an automatic fallback. **Execution policy does not disable uploads, existing task reads or cancellation.** For provider-free review, combine `FRAME_EXECUTION=none` with an absent `FAL_KEY`.
+
+### Submission recovery
+
+Frame writes a receipt before calling either provider path and saves the accepted ID before returning it. Recovery looks up that ID and checks the existing task. If the ID was never recorded, including a crash after provider acceptance but before the receipt update, Frame blocks resubmission and directs you to fal request history. The database stores submission keys, request digests, task IDs and sanitized failure details without storing prompts, attachment URLs or fal credentials. Receipts from older processes that only kept them in memory cannot be recovered from this database.
+
+On Render, set FRAME_RECEIPTS_PATH to a file on a mounted persistent disk outside the public asset directories. Keep the same disk and path across releases and run one service instance. A path on Render's ephemeral filesystem will not survive redeployment. If the database is unavailable or the production path is unset, Frame refuses new generation submissions and Agent answers. Keep the receipt database private and backed up. Frame does not discard receipts automatically to make room for new requests.
 
 ## Usage
 

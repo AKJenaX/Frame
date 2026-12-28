@@ -1,3 +1,7 @@
+import {
+  SubmissionReceipts, ReceiptStorageError, submissionDigest, receiptUnknown,
+} from "./submission-receipts.js";
+import { prepareEditInput, validEditTarget } from "./edit-target.js";
 import { inFlight } from "./in-flight.js";
 import { artifactMetrics } from "./metrics.js";
 import { blocked, permitted } from "./execution.js";
@@ -22,10 +26,19 @@ export const modelCommand = z
     prompt: z.string().trim().min(1).max(2000),
     kind: modelKindSchema,
     references: z.array(imageReference).max(4).default([]),
+    editTargetIndex: z.number().int().nonnegative().optional(),
   })
   .strict()
   .refine(
     ({ kind, references }) => isEditingModel(kind) === references.length > 0,
+  )
+  .refine(
+    ({ references, editTargetIndex }) =>
+      validEditTarget(references, editTargetIndex),
+    {
+      path: ["editTargetIndex"],
+      message: "The edit target must be an attached image.",
+    },
   );
 
 export class ModelError extends Error {
@@ -142,17 +155,12 @@ export function createModelRouter(
   queueFactory: () => QueueClient = modelQueue,
   timeoutMs = 30000,
   allowed = () => permitted("model"),
+  receipts = new SubmissionReceipts(),
 ) {
   const router = Router();
   const results = inFlight<AgentArtifact[]>(() =>
     artifactMetrics.join("model"),
   );
-  // Process-local receipts: browser recovery only looks these up, never POSTs again.
-  // No eviction: at capacity refuse new submissions rather than forget paid work.
-  const receipts = new Map<
-    string,
-    { body: string; task: Promise<ModelTask> }
-  >();
   const params = z.object({
     kind: modelKindSchema,
     id: z.string().regex(/^[a-zA-Z0-9_-]{1,200}$/),
@@ -170,7 +178,9 @@ export function createModelRouter(
         await fn(req, res);
       } catch (e) {
         const failure =
-          e instanceof z.ZodError
+          e instanceof ReceiptStorageError
+            ? { status: 503, error: e.message }
+            : e instanceof z.ZodError
             ? {
                 status: 400,
                 error:
@@ -200,38 +210,70 @@ export function createModelRouter(
         });
       }
     };
+  function respondFromReceipt(res: import("express").Response, key: string) {
+    const receipt = receipts.get("model", key);
+    const outcome = receipt?.outcome;
+    if (outcome?.type === "model") {
+      res.json({
+        mode: "model",
+        id: outcome.id,
+        kind: outcome.kind,
+        model: MODEL_IDS[outcome.kind],
+        status: "IN_QUEUE",
+        queuePosition: outcome.queuePosition,
+        logs: [],
+        artifacts: [],
+      });
+      return;
+    }
+    if (outcome?.type === "failure") {
+      const { status, error, diagnostic } = outcome.failure;
+      res.status(status).json({
+        ...([400, 401, 402, 403, 413, 422].includes(status)
+          ? { modelSubmissionRejected: true }
+          : {}),
+        error,
+        diagnostic,
+      });
+      return;
+    }
+    res.status(receipt ? 409 : 410).json({ error: receiptUnknown });
+  }
+
   router.post(
     "/",
     handle(async (req, res) => {
-      const command = modelCommand.parse(req.body),
-        body = JSON.stringify(command);
-      let receipt = receipts.get(command.key);
-      if (receipt && receipt.body !== body)
-        throw new ModelError(
-          409,
-          "This saved submission key belongs to a different request.",
-        );
-      if (!receipt) {
-        if (!allowed()) {
-          res
-            .status(403)
-            .json({ ...blocked("model"), modelSubmissionRejected: true });
-          return;
-        }
-        if (receipts.size >= 1000) {
-          res.status(503).json({
-            error:
-              "Model submission receipt capacity reached. Recover existing tasks; contact the operator before restarting.",
-            modelSubmissionRejected: true,
-          });
-          return;
-        }
+      const command = modelCommand.parse(req.body);
+      const digest = submissionDigest(command);
+      function replay() {
+        const existing = receipts.get("model", command.key);
+        if (!existing) return false;
+        if (existing.digest !== digest)
+          throw new ModelError(409, "This saved submission key belongs to a different request.");
+        respondFromReceipt(res, command.key);
+        return true;
+      }
+      if (replay()) return;
+      if (!allowed()) {
+        res.status(403).json({ ...blocked("model"), modelSubmissionRejected: true });
+        return;
+      }
+      const input = prepareEditInput(command.prompt, command.references, command.editTargetIndex);
+      if (!receipts.claim("model", command.key, digest)) {
+        if (!replay()) res.status(503).json({
+          error: "Submission receipt capacity reached. Recover existing tasks and contact the workspace owner.",
+          modelSubmissionRejected: true,
+        });
+        return;
+      }
+      let result;
+      try {
         const queue = queueFactory();
-        const task = bounded(
+        result = await bounded(
           (signal) =>
             queue.submit(MODEL_IDS[command.kind], {
               input: {
-                prompt: command.prompt,
+                prompt: input.prompt,
                 num_images: 1,
                 ...(command.kind === "image" || command.kind === "flux-dev"
                   ? {
@@ -241,39 +283,33 @@ export function createModelRouter(
                     }
                   : { output_format: "png" }),
                 ...(isEditingModel(command.kind)
-                  ? { image_urls: command.references.map(({ url }) => url) }
+                  ? { image_urls: input.references.map(({ url }) => url) }
                   : {}),
               },
               abortSignal: signal,
             }),
           timeoutMs,
-        ).then((result) => ({
-          mode: "model" as const,
-          id: result.request_id,
-          kind: command.kind,
-          model: MODEL_IDS[command.kind],
-          status: "IN_QUEUE" as const,
-          queuePosition: result.queue_position,
-          logs: [],
-          artifacts: [],
-        }));
-        receipt = { body, task };
-        receipts.set(command.key, receipt);
+        );
+      } catch (error) {
+        receipts.complete("model", command.key, { type: "failure", failure: modelFailure(error, "submit") });
+        respondFromReceipt(res, command.key);
+        return;
       }
-      res.json(await receipt.task);
+      if (typeof result.request_id !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/.test(result.request_id))
+        throw new ModelError(502, receiptUnknown);
+      receipts.complete("model", command.key, {
+        type: "model",
+        id: result.request_id,
+        kind: command.kind,
+        queuePosition: Number.isFinite(result.queue_position) ? result.queue_position : undefined,
+      });
+      respondFromReceipt(res, command.key);
     }),
   );
   router.get(
     "/submissions/:key",
     handle(async (req, res) => {
-      const key = z.uuid().parse(req.params.key),
-        receipt = receipts.get(key);
-      if (!receipt)
-        throw new ModelError(
-          410,
-          "No submission receipt is available in this server process. The outcome is unknown; no generation was retried. Check fal request history before starting a new request.",
-        );
-      res.json(await receipt.task);
+      respondFromReceipt(res, z.uuid().parse(req.params.key));
     }),
   );
   async function read(

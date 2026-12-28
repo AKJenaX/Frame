@@ -105,6 +105,24 @@ export class ReferenceSession {
     }
     this.#update(addReference(this.#list, ref));
   }
+  replace(previous: Reference, next: Reference) {
+    const index = this.#list.indexOf(previous);
+    if (index < 0) throw new Error("The previous target is no longer attached.");
+    const remaining = this.#list.filter((ref) => ref !== previous);
+    const alreadyAttached = remaining.find(
+      (ref) => ref.source === "generated" && ref.url === next.url,
+    );
+    if (alreadyAttached) {
+      const issue = referenceIssue(alreadyAttached);
+      if (issue) throw new Error(issue);
+    } else {
+      // Validate first so a failed replacement always preserves the draft.
+      const replacement = addReference(remaining, next).at(-1)!;
+      remaining.splice(index, 0, replacement);
+    }
+    if (previous.localId) this.#attached.delete(previous.localId);
+    this.#update(remaining);
+  }
   invalidate(ref: Reference) {
     for (const [key, entry] of this.#ready)
       if (entry.ref.url === ref.url) this.#ready.delete(key);

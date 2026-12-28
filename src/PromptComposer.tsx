@@ -11,11 +11,13 @@ import {
 } from "lucide-react";
 import type { Reference } from "./types";
 import { ReferenceAttachments } from "./ReferenceAttachments";
+import { refinementTargetIndex } from "./references";
 
 type Props = {
   modeControls?: React.ReactNode;
   policyNote?: React.ReactNode;
   refining?: boolean;
+  targetUrl?: string;
   onExitRefinement?: () => void;
   onImageReady?: (ref: Reference, ready: boolean) => void;
   prompt: string;
@@ -63,9 +65,13 @@ export function PromptComposer(props: Props) {
   const linkOpen = props.urlOpen && !textToImage;
   const imageTypes = "image/jpeg,image/png,image/webp";
   const refining = props.refining;
+  const targetIndex = refining
+    ? refinementTargetIndex(references, props.targetUrl)
+    : undefined;
   const needsEditor = textToImage && (refining || references.length > 0);
   const needsImage =
     refining && !references.some((ref) => ref.mime.startsWith("image/"));
+  const limit = props.modelLabel ? 2000 : 8000;
   const canSend =
     props.canSend &&
     !uploading &&
@@ -102,6 +108,19 @@ export function PromptComposer(props: Props) {
               : "Describe what to change and what to keep, then press Send."}
           </p>
         )}
+        <ReferenceAttachments
+          references={references}
+          targetIndex={targetIndex}
+          disabled={busy}
+          onRemove={props.onRemove}
+          onLastRemove={focusPromptOrLink}
+          onImageReady={props.onImageReady}
+        />
+        {props.notice && (
+          <p className="reference-notice" role="status">
+            {props.notice}
+          </p>
+        )}
         <label className="sr-only" htmlFor="prompt">
           Describe your creative idea
         </label>
@@ -120,11 +139,13 @@ export function PromptComposer(props: Props) {
                 ? "Answer the question above to continue…"
                 : refining
                   ? "Keep the composition, soften the light…"
-                  : "Describe your image…"
+                  : references.length
+                    ? "Describe how to use your references…"
+                    : "Describe the world you want to create…"
             }
             value={props.prompt}
             disabled={busy || waiting}
-            maxLength={props.modelLabel ? 2000 : 8000}
+            maxLength={limit}
             onChange={(event) => props.onPrompt(event.target.value)}
             onKeyDown={(event) => {
               if (
@@ -138,23 +159,14 @@ export function PromptComposer(props: Props) {
             }}
           />
           {props.prompt.length > 0 && (
-            <small className="character-count">
-              {props.prompt.length} / {props.modelLabel ? 2000 : 8000}
+            <small
+              className="character-count"
+              data-near-limit={props.prompt.length >= limit * 0.9}
+            >
+              {props.prompt.length} / {limit}
             </small>
           )}
         </div>
-        <ReferenceAttachments
-          references={references}
-          disabled={busy}
-          onRemove={props.onRemove}
-          onLastRemove={focusPromptOrLink}
-          onImageReady={props.onImageReady}
-        />
-        {props.notice && (
-          <p className="reference-notice" role="status">
-            {props.notice}
-          </p>
-        )}
         <div className="composer-tools">
           <div className="row">
             <div
@@ -183,7 +195,7 @@ export function PromptComposer(props: Props) {
                 aria-label="Attach media URL"
                 id="reference-link-trigger"
                 data-hint="Attach an HTTPS link without uploading"
-                aria-expanded={props.urlOpen}
+                aria-expanded={linkOpen}
                 disabled={textToImage || busy || references.length >= 4}
                 onClick={props.onToggleUrl}
               >
@@ -209,7 +221,8 @@ export function PromptComposer(props: Props) {
               disabled={!props.canCancel}
               onClick={props.onCancel}
             >
-              <Square size={15} />
+              <Square size={14} />{" "}
+              <span>{props.cancelling ? "Cancelling…" : "Cancel"}</span>
             </button>
           ) : (
             <button

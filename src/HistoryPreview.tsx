@@ -1,7 +1,8 @@
 import { memo, useState } from "react";
 import { MessageSquare } from "lucide-react";
 import { mediaIssue } from "./recovery";
-import { orderedOutput, safeArtifact } from "./output";
+import { turnArtifacts } from "./artwork-index";
+import { safeArtifact } from "./output";
 import type { Conversation } from "./types";
 
 export function historyPeriod(updated: number, now = new Date()) {
@@ -17,13 +18,7 @@ export function historyPreview({ turns }: Conversation) {
   for (let i = turns.length - 1; i >= 0; i--) {
     const turn = turns[i];
     if (!turn) continue;
-    const artifacts =
-      turn.modelTask?.artifacts ??
-      (turn.snapshot
-        ? orderedOutput(turn.snapshot).filter(
-            (item) => item.type === "fal.artifact",
-          )
-        : []);
+    const artifacts = turnArtifacts(turn);
     if (!Array.isArray(artifacts)) continue;
     for (let j = artifacts.length - 1; j >= 0; j--) {
       const files = safeArtifact(artifacts[j])?.files?.filter(

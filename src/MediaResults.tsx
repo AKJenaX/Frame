@@ -1,25 +1,65 @@
 import { imageMounted, imageEnded, type MetricTurn } from "./execution-metrics";
 import { Exposure } from "./Exposure";
-import { useRef, useState } from "react";
-import { ExternalLink, Film, Image, Maximize2, X } from "lucide-react";
+import { ArtworkContext, InspectImage } from "./ArtworkViewer";
+import {
+  RefinementChoice,
+  type RefinementChoiceValue,
+} from "./RefinementChoice";
+import { artworkKey } from "./artwork-index";
+import { useContext, useState } from "react";
+import { ExternalLink, Film, Image, ChevronDown } from "lucide-react";
 import type { AgentArtifact } from "@fal-ai/client";
-import type { Snapshot } from "./types";
+import type { Snapshot, Turn } from "./types";
 import { supportedReferenceMime } from "./references";
 import { mediaIssue } from "./recovery";
+import { isEditingModel, isModelKind } from "./model";
+
+// A submitted reference does not establish which edit the Agent actually made.
+export function resultLabel(turn: Turn, request: number) {
+  const kind = turn.modelTask?.kind;
+  const prefix =
+    turn.mode === "model" && isModelKind(kind) && isEditingModel(kind)
+      ? "Edit result"
+      : "Generated media";
+  const sources = new Set<number>();
+  for (const { source, sourceRequest } of turn.references) {
+    if (
+      source === "generated" &&
+      sourceRequest !== undefined &&
+      Number.isSafeInteger(sourceRequest) &&
+      sourceRequest > 0 &&
+      sourceRequest < request
+    )
+      sources.add(sourceRequest);
+  }
+  const basis = sources.size
+    ? "References from " + Array.from(sources, (n) => "#" + n).join(", ")
+    : turn.references.length
+      ? "With references"
+      : "";
+  return [prefix + " #" + request, basis].filter(Boolean).join(" / ");
+}
 
 type MediaFileData = NonNullable<AgentArtifact["files"]>[number];
-export type UseReference = (file: MediaFileData, name: string) => void;
+export type UseReference = (
+  file: MediaFileData,
+  name: string,
+  artworkKey?: string,
+  choice?: RefinementChoiceValue,
+) => void;
 
 export function ReuseReferenceButton({
   file,
   name,
   onUseReference,
   disabledReason,
+  actionLabel,
 }: {
   file: MediaFileData;
   name: string;
   onUseReference: UseReference;
   disabledReason?: string;
+  actionLabel?: string;
 }) {
   return (
     <button
@@ -28,15 +68,17 @@ export function ReuseReferenceButton({
       disabled={!!disabledReason}
       title={
         disabledReason ||
+        actionLabel ||
         "Add this result to your draft. Review the instruction before sending."
       }
       onClick={() => {
         if (!disabledReason) onUseReference(file, name);
       }}
     >
-      {file.mime_type.startsWith("image/")
-        ? "Refine this image"
-        : "Use as reference"}
+      {actionLabel ??
+        (file.mime_type.startsWith("image/")
+          ? "Refine this image"
+          : "Use as reference")}
     </button>
   );
 }
@@ -64,67 +106,24 @@ export function MediaFailure({
     </section>
   );
 }
-export function InspectImage({ src, alt }: { src: string; alt: string }) {
-  const [expanded, setExpanded] = useState(false);
-  const preview = useRef<HTMLDialogElement>(null);
-  const [unavailable, setUnavailable] = useState(false);
-  return (
-    <>
-      <button
-        className="inspect-print"
-        type="button"
-        aria-label="Preview image in studio"
-        onClick={() => {
-          setUnavailable(false);
-          setExpanded(true);
-          preview.current?.showModal();
-        }}
-      >
-        <Maximize2 size={17} />
-      </button>
-      <dialog
-        className="print-view"
-        onClose={() => setExpanded(false)}
-        aria-label="Image preview"
-        ref={preview}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) preview.current?.close();
-        }}
-      >
-        <button
-          type="button"
-          aria-label="Close preview"
-          onClick={() => preview.current?.close()}
-        >
-          <X size={20} />
-        </button>
-        {unavailable ? (
-          <p role="alert">
-            Preview unavailable. Close to return to the original artwork.
-          </p>
-        ) : (
-          expanded && (
-            <img src={src} alt={alt} onError={() => setUnavailable(true)} />
-          )
-        )}
-      </dialog>
-    </>
-  );
-}
 function MediaFile({
   metricTurn,
   slot,
+  itemKey,
+  inDraft,
   file,
   name,
   onUseReference,
   reuseDisabledReason,
-  prompt,
+  label,
 }: {
   metricTurn?: MetricTurn;
   slot: string;
+  itemKey?: string;
+  inDraft: boolean;
   file: MediaFileData;
   name: string;
-  prompt?: string;
+  label?: string;
   onUseReference?: UseReference;
   reuseDisabledReason?: string;
 }) {
@@ -133,8 +132,24 @@ function MediaFile({
   const [loaded, setLoaded] = useState(false);
   const [dimensions, setDimensions] = useState("");
   const issue = mediaIssue(file);
+  const session = useContext(ArtworkContext);
+  const switching =
+    file.mime_type.startsWith("image/") && !!session?.draftTarget && !inDraft;
+  const previous = session?.draftTarget;
+  const needsChoice = switching && previous && previous.url !== file.url;
+  const request =
+    (session?.turns.findIndex((turn) => turn.id === metricTurn?.id) ?? -1) + 1;
+  const keepBlocked = session?.referenceLimitReason?.(file.url);
+  const actionBlocked =
+    reuseDisabledReason ||
+    (!inDraft &&
+      (issue ||
+        (failed
+          ? "This media could not load. Retry or refresh its links before reusing it."
+          : !needsChoice && keepBlocked))) ||
+    undefined;
   return (
-    <div className="result">
+    <div className="result" data-unavailable={!!issue || failed}>
       {!issue &&
         !failed &&
         (file.mime_type.startsWith("image/") ? (
@@ -150,7 +165,7 @@ function MediaFile({
                 key={attempt}
                 ref={(node) => imageMounted(node, metricTurn, slot)}
                 src={file.url}
-                alt="Generated creative result"
+                alt={name}
                 data-loaded={loaded}
                 onLoad={(e) => {
                   imageEnded(e.currentTarget, true);
@@ -174,17 +189,24 @@ function MediaFile({
                 </span>
               )}
             </a>
-            {loaded && (
-              <InspectImage src={file.url} alt="Generated creative result" />
-            )}
           </div>
         ) : file.mime_type.startsWith("video/") ? (
           <video
             key={attempt}
             controls
+            playsInline
+            aria-label="Generated video"
+            onLoadedMetadata={(event) => {
+              const duration = event.currentTarget.duration;
+              if (Number.isFinite(duration) && duration > 0)
+                setDimensions(duration.toFixed(1) + " s");
+            }}
             src={file.url}
             preload="metadata"
-            onError={() => setFailed(true)}
+            onError={() => {
+              setDimensions("");
+              setFailed(true);
+            }}
           />
         ) : (
           <p>Generated {file.mime_type} file</p>
@@ -207,7 +229,9 @@ function MediaFile({
             ) : (
               <Image size={14} />
             )}{" "}
-            Generated media{dimensions && " · " + dimensions}
+            <strong>{label || "Generated media"}</strong>
+            {inDraft && <span className="artwork-draft-badge">In draft</span>}
+            {dimensions && <small>{dimensions}</small>}
           </span>
           {!issue && (
             <a
@@ -220,73 +244,245 @@ function MediaFile({
             </a>
           )}
         </div>
-        {onUseReference && supportedReferenceMime(file.mime_type) && (
-          <section className="result-reference-action">
-            <ReuseReferenceButton
-              file={file}
-              name={name}
-              onUseReference={onUseReference}
-              disabledReason={
-                issue ||
-                (failed
-                  ? "This media could not load. Retry or refresh its links before reusing it."
-                  : reuseDisabledReason)
-              }
+        <div className="result-actions">
+          {file.mime_type.startsWith("image/") && (
+            <InspectImage
+              src={file.url}
+              alt={name}
+              itemKey={itemKey}
+              disabledReason={reuseDisabledReason}
+              previewDisabled={!loaded || !!issue || failed}
+              inToolbar
             />
-            {!issue && !failed && reuseDisabledReason && (
-              <small>{reuseDisabledReason}</small>
-            )}
-          </section>
-        )}
+          )}
+          {onUseReference && supportedReferenceMime(file.mime_type) && (
+            <section className="result-reference-action">
+              {needsChoice ? (
+                <RefinementChoice
+                  className="secondary"
+                  previous={previous}
+                  next={{ name, request: request || undefined }}
+                  disabledReason={actionBlocked}
+                  keepDisabledReason={keepBlocked}
+                  onChoose={(choice) =>
+                    onUseReference(file, name, itemKey, choice)
+                  }
+                />
+              ) : (
+                <ReuseReferenceButton
+                  file={file}
+                  name={name}
+                  onUseReference={(file, name) =>
+                    onUseReference(file, name, itemKey)
+                  }
+                  disabledReason={actionBlocked}
+                  actionLabel={
+                    inDraft
+                      ? "Continue refinement"
+                      : switching
+                        ? "Switch target"
+                        : undefined
+                  }
+                />
+              )}
+              {actionBlocked && <small>{actionBlocked}</small>}
+            </section>
+          )}
+        </div>
       </footer>
-      {prompt && (
-        <details className="result-context">
-          <summary>Original creative brief</summary>
-          <p>{prompt}</p>
-        </details>
-      )}
     </div>
   );
 }
+function ResultThumbnail({
+  file,
+  preview,
+  label,
+  selected,
+  inDraft,
+  onSelect,
+}: {
+  file: MediaFileData;
+  preview?: MediaFileData;
+  label: string;
+  selected: boolean;
+  inDraft: boolean;
+  onSelect: () => void;
+}) {
+  const [failedUrls, setFailedUrls] = useState<string[]>([]);
+  const candidate =
+    preview && !mediaIssue(preview) && !failedUrls.includes(preview.url)
+      ? preview
+      : file.mime_type.startsWith("image/") && !mediaIssue(file)
+        ? file
+        : undefined;
+  return (
+    <button
+      type="button"
+      className="result-thumbnail"
+      aria-label={"Select " + label + (inDraft ? ", in draft" : "")}
+      aria-pressed={selected}
+      onClick={(event) => {
+        onSelect();
+        event.currentTarget.closest(".result-layout")?.scrollIntoView({
+          block: "nearest",
+        });
+      }}
+    >
+      <span className="result-thumbnail-image">
+        {candidate && !failedUrls.includes(candidate.url) ? (
+          <img
+            src={candidate.url}
+            alt=""
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => setFailedUrls((urls) => [...urls, candidate.url])}
+          />
+        ) : file.mime_type.startsWith("video/") ? (
+          <Film size={19} aria-hidden="true" />
+        ) : (
+          <Image size={19} aria-hidden="true" />
+        )}
+        {inDraft && <span className="artwork-draft-badge">In draft</span>}
+      </span>
+      <span>{label}</span>
+    </button>
+  );
+}
+
 export function ArtifactCards({
   metricTurn,
   artifacts,
   prompt,
+  label,
   onUseReference,
   reuseDisabledReason,
+  artifactDetails,
 }: {
   metricTurn?: MetricTurn;
   artifacts: AgentArtifact[];
   prompt?: string;
+  label?: string;
   onUseReference?: UseReference;
   reuseDisabledReason?: string;
+  artifactDetails?: (artifact: AgentArtifact) => string;
 }) {
+  const [selectedKey, setSelectedKey] = useState<string>();
+  const draftTarget = useContext(ArtworkContext)?.draftTarget;
+  if (!artifacts.length) return null;
+  let images = 0;
+  let videos = 0;
+  let other = 0;
+  const files = artifacts.flatMap((artifact) => {
+    const results = (artifact.files || []).filter(
+      (file) => file.role !== "thumbnail",
+    );
+    // An artifact thumbnail is safe to associate only with a single result.
+    const preview =
+      results.length === 1
+        ? artifact.files?.find(
+            (file) =>
+              file.role === "thumbnail" && file.mime_type.startsWith("image/"),
+          )
+        : undefined;
+    return results.map((file, slot) => ({
+      artifact,
+      file,
+      preview,
+      slot,
+      key: artworkKey(metricTurn?.id ?? "", artifact.id, slot),
+      name: file.mime_type.startsWith("image/")
+        ? "Image " + ++images
+        : file.mime_type.startsWith("video/")
+          ? "Video " + ++videos
+          : "File " + ++other,
+    }));
+  });
+  const missing = artifacts.filter(
+    (artifact) => !artifact.files?.some((file) => file.role !== "thumbnail"),
+  );
+  const selected =
+    files.find(({ key }) => key === selectedKey) ??
+    files.find(({ file }) => !mediaIssue(file)) ??
+    files[0];
+  const isDraftTarget = ({ key, file }: (typeof files)[number]) =>
+    draftTarget?.key === key && draftTarget.url === file.url;
   return (
-    <div className="results">
-      {artifacts.map((a) => {
-        const files = (a.files || []).filter((f) => f.role !== "thumbnail");
-        return files.length ? (
-          files.map((f, i) => (
+    <section
+      className="request-results"
+      aria-label={label || "Generated media"}
+    >
+      <header className="result-group-heading">
+        <h3>{label || "Generated media"}</h3>
+        <span>
+          {files.length > 0 &&
+            (files.length === 1 ? "1 result" : files.length + " results")}
+        </span>
+      </header>
+      <div className="result-layout" data-has-picker={files.length > 1}>
+        {files.length > 1 && (
+          <div
+            className="result-picker"
+            role="group"
+            aria-label="Choose artwork for this request"
+          >
+            {files.map((result) => (
+              <ResultThumbnail
+                key={result.key}
+                label={result.name}
+                file={result.file}
+                preview={result.preview}
+                selected={result.key === selected?.key}
+                inDraft={isDraftTarget(result)}
+                onSelect={() => setSelectedKey(result.key)}
+              />
+            ))}
+          </div>
+        )}
+        {selected && (
+          <div className="results result-stage">
             <MediaFile
+              key={JSON.stringify([selected.key, selected.file.url])}
               metricTurn={metricTurn}
-              slot={`${a.id}:${i}`}
-              key={`${a.id}:${i}:${f.url}`}
-              file={f}
-              prompt={prompt}
-              name={`Generated ${f.mime_type.startsWith("video/") ? "video" : "image"} ${a.id} (${i + 1})`}
+              slot={selected.artifact.id + ":" + selected.slot}
+              itemKey={metricTurn && selected.key}
+              inDraft={isDraftTarget(selected)}
+              file={selected.file}
+              label={selected.name}
+              name={selected.name}
               onUseReference={onUseReference}
               reuseDisabledReason={reuseDisabledReason}
             />
-          ))
-        ) : (
-          <div className="error" role="alert" key={a.id}>
-            Artifact {a.id} has no available result files. It may still be
-            processing, expired, or unavailable. Refresh media links to check
-            again.
           </div>
-        );
-      })}
-    </div>
+        )}
+      </div>
+      {missing.map((artifact) => (
+        <div className="error" role="alert" key={artifact.id}>
+          Artifact {artifact.id} has no available result files. It may still be
+          processing, expired, or unavailable. Refresh media links to check
+          again.
+        </div>
+      ))}
+      {prompt && (
+        <details className="result-context">
+          <summary>
+            Original creative brief <ChevronDown size={14} aria-hidden="true" />
+          </summary>
+          <p>{prompt}</p>
+        </details>
+      )}
+      {artifactDetails && (
+        <details className="trace">
+          <summary>Artifact details</summary>
+          <ul>
+            {artifacts.map((artifact) => (
+              <li className="operation-id" key={artifact.id}>
+                {artifactDetails(artifact)}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
   );
 }
 export function MediaResults({
@@ -329,7 +525,11 @@ export function MediaResults({
         </p>
       )}
       {(hasResults || settled) && (
-        <button className="secondary" disabled={disabled} onClick={onRefresh}>
+        <button
+          className="secondary refresh-media"
+          disabled={disabled}
+          onClick={onRefresh}
+        >
           Refresh media links
         </button>
       )}

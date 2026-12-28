@@ -1,12 +1,9 @@
 /* Composer: a single writing surface with compact control clusters. */
 .app .composer {
   padding: 0;
-  border-radius: 24px;
-  background:
-    radial-gradient(ellipse 52% 125% at 85% 0%, #ffbc9620, transparent),
-    linear-gradient(155deg, #29252aef, #19181bf7 72%);
-  backdrop-filter: blur(14px);
-  border: 1px solid #ffdfcb38;
+  border-radius: var(--panel);
+  background: var(--surface);
+  border: 1px solid var(--edge);
   box-shadow:
     inset 0 1px #ffe4ce24,
     0 16px 40px #09060e55;
@@ -15,22 +12,22 @@
     box-shadow 0.2s;
 }
 .app .composer:focus-within {
-  border-color: #ffbb95a6;
+  border-color: var(--copper);
   box-shadow:
     inset 0 1px #ffe4ce2b,
-    0 0 0 3px #ffbb9514,
+    0 0 0 4px #ffbb951a,
     0 12px 34px #0004;
 }
 .app .composer .writing-area {
-  padding: 20px 21px 7px;
+  padding: 22px 22px 14px;
   gap: 15px;
 }
 .app .composer .writing-area textarea {
   field-sizing: content;
   height: auto;
-  min-height: 57px;
+  min-height: 60px;
   max-height: min(28dvh, 220px);
-  font-size: clamp(17px, 1.45vw, 20px);
+  font-size: clamp(17px, 1.45vw, 21px);
   letter-spacing: -0.02em;
   line-height: 1.5;
   padding: 1px 0;
@@ -67,10 +64,12 @@
   transform: translate(8px, 8px);
 }
 .app .composer .composer-tools {
-  padding: 10px 14px 14px;
+  padding: 11px 14px;
   gap: 11px;
-  background: linear-gradient(90deg, transparent, #ffddc51c 12% 88%, transparent) top center / 100% 1px no-repeat;
   border: 0;
+  border-top: 1px solid var(--line);
+  background: #120f121f;
+  border-radius: 0 0 var(--panel) var(--panel);
 }
 .composer
   > :is(
@@ -98,7 +97,7 @@
   width: auto;
   height: 40px;
   padding: 0 13px;
-  border-radius: 13px;
+  border-radius: var(--control);
   box-shadow: inset 0 1px #ffffff08;
   border: 1px solid #ffffff1f;
   background: #ffffff08;
@@ -107,9 +106,9 @@
 }
 .app .composer .reference-tools {
   gap: 0;
-  border-radius: 13px;
-  background: #ffffff08;
-  box-shadow: inset 0 0 0 1px #ffffff1c;
+  border-radius: var(--control);
+  background: transparent;
+  box-shadow: none;
 }
 .app .composer .reference-tools :is(.attachment-button, .icon-button) {
   position: relative;
@@ -130,9 +129,9 @@
   color: #ffcca9;
 }
 .app .composer .pick-trigger {
-  background: #100f13a6;
-  border-color: #ffffff24;
-  box-shadow: inset 0 2px 5px #0003;
+  background: #ffffff06;
+  border-color: var(--line);
+  box-shadow: none;
 }
 .app
   .composer
@@ -148,19 +147,19 @@
   border: 1px solid #92534a;
 }
 .app .composer .send:not(.stop) {
-  border-radius: 14px;
+  border-radius: var(--control);
   gap: 12px;
   height: 42px;
   min-width: 100px;
 }
 .app .composer .send:not(.stop):enabled {
-  background: linear-gradient(#ffdac3, #ffc196);
+  background: var(--accent);
   color: #22160f;
   box-shadow: inset 0 1px #fff9, 0 3px 12px #ffba901a;
 }
 .app .composer .send:not(.stop):disabled {
   color: #f3d6c4;
-  background: #ffbb9529;
+  background: #523d34;
   border: 1px solid #ffbb9526;
   box-shadow: none;
 }
@@ -217,10 +216,8 @@
   line-height: 1.6;
 }
 .app .brief-notes .shortcut-note {
+  /* Keep the footer height stable as focus moves from the prompt to Send. */
   margin-left: auto;
-  display: none;
-}
-.app .composer:has(textarea:focus) + .brief-notes .shortcut-note {
   display: inline;
 }
 .app .composer .reference-card {
@@ -253,12 +250,13 @@
   align-items: baseline;
   width: 100%;
   max-width: none;
-  margin: 38px 0 19px;
-  border: 1px solid #ffddc51c;
-  border-radius: 17px;
-  padding: 15px 18px;
-  background: linear-gradient(105deg, #282225, #1b1a1e 70%);
-  box-shadow: inset 3px 0 #edbfa385;
+  margin: 36px 0 20px;
+  border: none;
+  border-block: 1px solid var(--line);
+  border-radius: 0;
+  padding: 15px 0;
+  background: none;
+  box-shadow: none;
   color: #faf2ee;
   line-height: 1.55;
 }
@@ -373,11 +371,11 @@
   border-radius: 18px;
 }
 .thread .result .print,
-.thread .sample-art img {
+.thread .sample-art > img {
   background: #101012;
 }
-.app .thread :is(.sample-art img, .image-preview img, .result video) {
-  max-height: 64svh;
+.app .thread :is(.sample-art > img, .image-preview img, .result video) {
+  max-height: clamp(240px, 100svh - var(--draft-height, 150px) - 236px, 76svh);
   object-fit: contain;
 }
 .thread .result :is(.image-preview, img, video) {
@@ -387,8 +385,9 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 16px;
-  padding: 12px 16px;
+  margin: 0;
+  gap: 6px 12px;
+  padding: 10px 14px;
   border-top: 1px solid #ffffff12;
 }
 .thread .result-footer .media-bar,
@@ -399,6 +398,8 @@
   padding: 0;
 }
 .thread .result-footer .media-bar {
+  margin:0;
+  border:0;
   justify-content: space-between;
   flex: 1 1 auto;
 }
@@ -409,17 +410,9 @@
 .thread .result-footer .result-reference-action {
   padding: 0;
 }
-.thread .result-footer .result-reference-action .secondary:enabled {
-  border: 1px solid #ffceb140;
-  color: #ffd4b9;
-  background: #392a23;
-}
-.thread .result-footer .result-reference-action .secondary:enabled:hover {
-  background: #503627;
-}
 .thread .result .result-context {
   margin: 0 14px;
-  padding: 10px 0;
+  padding: 0;
   border-top: 1px solid #ffffff14;
 }
 .thread .result-context summary,
@@ -509,7 +502,7 @@
   align-items: center;
   gap: 11px;
   padding: 8px;
-  border-radius: 13px;
+  border-radius: var(--control);
   font-size: 13px;
   color: #eae7e4;
 }
@@ -553,7 +546,7 @@
   position: relative;
 }
 .thread .inspect-print,
-.print-view button,
+.print-view :is(button,a),
 .sheet-top button {
   width: 44px;
   height: 44px;
@@ -564,8 +557,13 @@
   color: var(--text);
   background: #141416ca;
 }
-.thread .inspect-print,
-.print-view button {
+.thread .inspect-print {
+  width:auto;
+  padding:0 14px;
+  display:flex;
+  gap:8px;
+  font-size:13px;
+  border-radius:24px;
   position: absolute;
   top: 12px;
   right: 12px;
@@ -587,20 +585,38 @@
 }
 .print-view[open] {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
 }
 .print-view::backdrop {
   background: #0f0f11f5;
 }
-.thread .print-view img {
-  width: auto;
-  height: auto;
-  max-width: 96vw;
-  max-height: 94dvh;
-  object-fit: contain;
-}
 body:has(:is(.print-view, .choice-sheet)[open]) {
   overflow: hidden;
+}
+.app .modal .brand-icon {
+  background:#392b26;
+  color:var(--accent);
+  border:1px solid var(--edge);
+  box-shadow:none;
+}
+.app .modal {border-radius:var(--panel);padding:var(--pad)}
+.app .modal input, .app .url-form :is(select,input) {
+  background:var(--canvas);
+  border-color:var(--edge);
+  color:var(--text);
+  border-radius:var(--control);
+}
+.app :is(.url-form,.modal) :is(select,input):focus-visible {
+  outline:2px solid var(--accent);
+  outline-offset:2px;
+}
+.thread .status[data-state="completed"]:not([data-failures="true"]) {color:#b9dec6}
+.thread .status[data-failures="true"] {color:#ffbfaa}
+@media(prefers-reduced-motion:no-preference) {
+  .print-view[open] .viewer-image, .app .modal, .app .thread .operation[data-stage="true"] {animation:studio-in var(--settle)}
+  .thread .status[data-state="completed"] {animation:studio-in var(--settle)}
+  .app .composer .reference-tools button:active:enabled {transform:scale(.97)}
 }
 .app .thread .operation[data-state="completed"] {
   background: none;
@@ -724,13 +740,6 @@ body:has(:is(.print-view, .choice-sheet)[open]) {
   opacity: 0.45;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .welcome .intro-copy,
-  .welcome .welcome-composer,
-  .welcome .inspirations {
-    animation: studio-in .45s cubic-bezier(.2,.7,.3,1) backwards;
-  }
-  .welcome .welcome-composer { animation-delay: 60ms }
-  .welcome .inspirations { animation-delay: 110ms }
   @keyframes studio-in {
     from { opacity: 0; transform: translateY(8px) }
   }
@@ -740,9 +749,7 @@ body:has(:is(.print-view, .choice-sheet)[open]) {
   .app .composer .send:enabled:not(.stop):hover svg {
     transform: translateY(-2px);
   }
-  .thread .sample-art > img {
-    animation: resolve-print .45s ease-out;
-  }
+  .thread .sample-art > img {animation: resolve-print var(--settle);}
   .exposure-light {
     animation: expose 3.4s ease-in-out infinite alternate;
   }
@@ -750,7 +757,7 @@ body:has(:is(.print-view, .choice-sheet)[open]) {
     animation: align-frames 2.6s ease-in-out infinite alternate;
   }
   .thread .result .image-preview img[data-loaded="true"] {
-    animation: resolve-print 0.55s cubic-bezier(0.22, 0.7, 0.24, 1) both;
+    animation: resolve-print var(--settle) both;
   }
   .choice-sheet[open] {
     animation: raise-sheet 0.22s ease-out;
@@ -829,9 +836,6 @@ body:has(:is(.print-view, .choice-sheet)[open]) {
   outline-offset: -2px;
 }
 @media (max-width: 760px) {
-  .app .composer .writing-area {
-    padding: 10px 12px 6px;
-  }
   .app .composer .writing-area textarea {
     min-height: 54px;
     font-size: 16px;
@@ -919,9 +923,9 @@ body:has(:is(.print-view, .choice-sheet)[open]) {
     display: none;
   }
   .app .thread .user-message {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 0 5px;
-    padding: 6px 12px 12px;
+    padding: 6px 0 12px;
     margin: 20px 0 14px;
   }
   .brief-actions {
@@ -945,15 +949,7 @@ body:has(:is(.print-view, .choice-sheet)[open]) {
   .thread .media-bar a {
     min-height: 44px;
   }
-  .thread .result-footer .result-reference-action,
-  .thread .result-footer .secondary {
-    width: 100%;
-    justify-content: center;
-  }
-  .thread .trace summary,
-  .thread .result-context summary {
-    padding-block: 10px;
-  }
+  .thread .trace summary { padding-block: 10px; }
   .app .bottom-composer {
     padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
@@ -984,9 +980,7 @@ body:has(:is(.print-view, .choice-sheet)[open]) {
     transform: scale(0.82) skewY(-14deg);
     margin-top: 2px;
   }
-  .app .composer:has(textarea:focus) + .brief-notes .shortcut-note {
-    display: none;
-  }
+
   .app .brief-notes {
     margin: 6px 2px 0;
     gap: 2px;
@@ -1028,9 +1022,7 @@ body:has(:is(.print-view, .choice-sheet)[open]) {
 .thread .sample-art {
   position: relative;
 }
-.thread .print-view p {
-  padding: 22px;
-}
+
 
 .studio-session-actions {
   display: flex;
@@ -1045,8 +1037,8 @@ body:has(:is(.print-view, .choice-sheet)[open]) {
   gap: 7px;
   min-height: 34px;
   padding: 0 12px;
-  background: #1c1c1f;
-  border: 1px solid #38383b;
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: 10px;
   color: var(--text);
   font: 600 13px/1 "Segoe UI", sans-serif;

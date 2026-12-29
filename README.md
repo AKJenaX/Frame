@@ -88,7 +88,7 @@ For development, stop the built server and run `npm run dev`. Vite serves the UI
 flowchart LR
     A["React Studio"] --> B["Browser request checkpoint"]
     B --> C["Express access and execution checks"]
-    C --> D["SQLite submission receipt"]
+    C --> D["Durable submission receipt"]
     D --> E["fal Agent SDK or explicitly selected Direct Model API"]
     E --> F["Agent snapshots or model task status"]
     F --> A
@@ -101,7 +101,7 @@ React 19, TypeScript, and Vite power the UI. Express 5 serves the built app and 
 | Drafts, submission, and conversation state | [`src/main.tsx`](src/main.tsx) · [`src/recovery.ts`](src/recovery.ts) |
 | Campaigns, briefs, version lineage, and export | [`src/campaign-workspaces.ts`](src/campaign-workspaces.ts) · [`src/campaign-brief.ts`](src/campaign-brief.ts) · [`src/artwork-index.ts`](src/artwork-index.ts) · [`src/campaign-export.ts`](src/campaign-export.ts) |
 | Provider APIs and reviewer access | [`server/app.ts`](server/app.ts) · [`server/models.ts`](server/models.ts) · [`server/reviewer-auth.ts`](server/reviewer-auth.ts) |
-| Persistent submission receipts | [`server/submission-receipts.ts`](server/submission-receipts.ts) |
+| Persistent submission receipts | [SQLite](server/submission-receipts.ts) · [PostgreSQL](server/postgres-receipts.ts) |
 
 Creative agent follow-ups carry the previous Agent response ID, and Express streams snapshots as NDJSON. Direct Model mode sends a job to a model the user explicitly selects. An Agent failure never switches modes automatically.
 
@@ -120,10 +120,19 @@ Keep provider and reviewer credentials in the server environment. For a Render W
 | `REVIEWER_PASSWORD_HASH` | Hex-encoded 16-byte salt and 64-byte scrypt digest separated by a colon. Parameters are `N=32768`, `r=8`, `p=3`, and a 64 MiB maximum memory setting. |
 | `FRAME_EXECUTION` | Choose `none`, `agent`, `model`, or `both` for new execution. The default is `both`. Set it explicitly for a hosted workspace. |
 | `FAL_KEY` | Server-only provider credential. Leave unset for sample-only review. |
-| `FRAME_RECEIPTS_PATH` | Private SQLite receipt file. Required for new provider submissions in production. The local default is `.frame-data/submissions.sqlite`. |
+| `FRAME_RECEIPTS_PATH` | Private SQLite receipt file. The local default is `.frame-data/submissions.sqlite`. Hosted SQLite requires a persistent volume. |
+| `FRAME_RECEIPTS_DATABASE_URL` | Server-only Neon PostgreSQL URL for receipts. Takes precedence over SQLite. Omit this variable entirely to use SQLite. |
 | `APP_ACCESS_TOKEN` | Legacy gate for shared development without reviewer login. |
 
-Use one instance and keep the receipt file on a persistent disk outside the served directories. Reviewer sessions expire after eight hours and are cleared by a restart. `GET /api/health` reports local configuration and execution policy. It does not check fal authorization or credits.
+Use one instance for reviewer sessions, which expire after eight hours and are cleared by a restart. Hosted SQLite must live outside the served directories. `GET /api/health` reports local configuration and execution policy. It does not check receipt storage, fal authorization, or credits.
+
+### Receipts on Render Free
+
+Set `FRAME_EXECUTION=none` while configuring a dedicated Neon database. In the Render service's **Environment** settings, add its direct PostgreSQL connection URL as `FRAME_RECEIPTS_DATABASE_URL`. Turn off **Connection pooling** in Neon's connection dialog. Frame maintains a small connection pool itself and sets a server-side statement timeout when connecting. Frame verifies TLS and initializes the receipt table at startup. A storage failure blocks new submissions. Frame never switches from PostgreSQL to SQLite when PostgreSQL is configured.
+
+Keep using the same database across redeploys. Existing SQLite receipts are not copied to PostgreSQL. Before switching an existing workspace, recover outstanding requests against the original store and preserve that database. The receipts database contains request digests and task metadata. Campaign content and artwork remain in their existing locations.
+
+For a provider-free integration test, point `FRAME_TEST_POSTGRES_PORT` at a disposable PostgreSQL instance on loopback with database `frame_receipts_test` and the `postgres` user. Run `npm test` to include the PostgreSQL claim race and app restart tests. The tests use synthetic Agent and Model responses.
 
 Selecting a local file can upload it immediately, before **Send**. Frame limits each file to 10 MiB and checks signatures for JPEG, PNG, WebP, MP4, and WebM. HTTPS references attach without uploading a file. `FRAME_EXECUTION=none` blocks new submissions and Agent answers. For provider-free review, also leave `FAL_KEY` unset to block uploads and existing task operations.
 

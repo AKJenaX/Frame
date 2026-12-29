@@ -3,15 +3,19 @@ import { createFalClient } from "@fal-ai/client";
 import {
   persistentSubmissionReceipts,
   SubmissionReceipts,
+  type ReceiptStore,
 } from "./submission-receipts.js";
+import { PostgresReceipts, receiptPoolConfig } from "./postgres-receipts.js";
 import { createApp } from "./app.js";
 const env = process.env;
 const client = createFalClient({
   credentials: () => process.env.FAL_KEY || "",
 });
-let receipts: SubmissionReceipts;
+let receipts: ReceiptStore;
 try {
-  receipts = persistentSubmissionReceipts(env);
+  receipts = env.FRAME_RECEIPTS_DATABASE_URL !== undefined
+    ? await PostgresReceipts.open(receiptPoolConfig(env.FRAME_RECEIPTS_DATABASE_URL.trim()))
+    : persistentSubmissionReceipts(env);
 } catch {
   console.error(
     "Frame submission receipt storage could not open. New submissions are disabled.",

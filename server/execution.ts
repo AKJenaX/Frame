@@ -4,6 +4,7 @@ import {
   submissionDigest,
   receiptUnknown,
   ReceiptStorageError,
+  type ReceiptStore,
 } from "./submission-receipts.js";
 import type { RequestHandler } from "express";
 
@@ -27,9 +28,9 @@ export function blocked(mode: Mode) {
 // Keep only the digest and accepted ID, never the prompt or reference URLs.
 export function agentGuard(
   allowed = () => permitted("agent"),
-  receipts = new SubmissionReceipts(),
+  receipts: ReceiptStore = new SubmissionReceipts(),
 ): RequestHandler {
-  return (req, res, next) => {
+  return async (req, res, next) => {
     if (!allowed()) {
       res.status(403).json(blocked("agent"));
       return;
@@ -38,8 +39,8 @@ export function agentGuard(
     res.locals.command = parsed;
     const key = parsed.key;
     const digest = submissionDigest([req.path, req.body]);
-    if (!receipts.claim("agent", key, digest)) {
-      const receipt = receipts.get("agent", key);
+    if (!(await receipts.claim("agent", key, digest))) {
+      const receipt = await receipts.get("agent", key);
       if (!receipt) {
         res.status(503).json({
           error:
@@ -64,13 +65,13 @@ export function agentGuard(
       }
       return;
     }
-    res.locals.accept = (responseId: string) => {
+    res.locals.accept = async (responseId: string) => {
       if (
         typeof responseId !== "string" ||
         !/^[a-zA-Z0-9_-]{1,200}$/.test(responseId)
       )
         throw new ReceiptStorageError();
-      receipts.complete("agent", key, { type: "agent", responseId });
+      await receipts.complete("agent", key, { type: "agent", responseId });
     };
     next();
   };

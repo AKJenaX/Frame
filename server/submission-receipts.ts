@@ -18,16 +18,22 @@ import { DatabaseSync } from "node:sqlite";
 import type { Diagnostic } from "./errors.js";
 import type { ModelKind } from "./model-contract.js";
 
-type Scope = "agent" | "model";
-type Outcome =
+export type Scope = "agent" | "model";
+export type Outcome =
   | { type: "agent"; responseId: string }
   | { type: "model"; id: string; kind: ModelKind; queuePosition?: number }
   | {
       type: "failure";
       failure: { status: number; error: string; diagnostic?: Diagnostic };
     };
-type Receipt = { digest: string; outcome?: Outcome };
-const limits = { agent: 10000, model: 1000 };
+export type Receipt = { digest: string; outcome?: Outcome };
+export const receiptLimits = { agent: 10000, model: 1000 };
+
+export interface ReceiptStore {
+  get(scope: Scope, key: string): Receipt | undefined | Promise<Receipt | undefined>;
+  claim(scope: Scope, key: string, digest: string): boolean | Promise<boolean>;
+  complete(scope: Scope, key: string, outcome: Outcome): void | Promise<void>;
+}
 export const receiptUnavailable =
   "Submission receipt storage is unavailable. No new submission can be safely started. Contact the workspace owner.";
 export const receiptUnknown =
@@ -43,7 +49,7 @@ export function submissionDigest(command: unknown) {
   return createHash("sha256").update(JSON.stringify(command)).digest("hex");
 }
 
-export class SubmissionReceipts {
+export class SubmissionReceipts implements ReceiptStore {
   private readonly db?: DatabaseSync;
 
   constructor(file: string | null = ":memory:") {
@@ -112,7 +118,7 @@ export class SubmissionReceipts {
       ON CONFLICT (scope, key) DO NOTHING
     `,
             )
-            .run(scope, key, digest, scope, limits[scope]).changes,
+            .run(scope, key, digest, scope, receiptLimits[scope]).changes,
         ) === 1,
     );
   }

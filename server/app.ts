@@ -1,5 +1,5 @@
 import {
-  SubmissionReceipts, ReceiptStorageError, receiptUnknown,
+  SubmissionReceipts, ReceiptStorageError, receiptUnknown, type ReceiptStore,
 } from "./submission-receipts.js";
 import { prepareEditInput } from "./edit-target.js";
 import { inFlight } from "./in-flight.js";
@@ -28,7 +28,7 @@ export function createApp(
   client: ReturnType<typeof createFalClient>,
   env: NodeJS.ProcessEnv,
   queueFactory?: Parameters<typeof createModelRouter>[0],
-  receipts = new SubmissionReceipts(),
+  receipts: ReceiptStore = new SubmissionReceipts(),
 ) {
   const app = express();
   const guard = agentGuard(
@@ -162,7 +162,7 @@ export function createApp(
       );
       // Checkpoint acceptance before any artifact reads. Flush the ID even if
       // the body is subsequently interrupted or an artifact is slow.
-      res.locals.accept(r.id);
+      await res.locals.accept(r.id);
       res.setHeader("X-Frame-Response-Id", r.id);
       res.setHeader("Content-Type", "application/json");
       res.flushHeaders();
@@ -172,9 +172,9 @@ export function createApp(
       else next(e);
     }
   });
-  app.get("/api/responses/submissions/:key", (req, res) => {
+  app.get("/api/responses/submissions/:key", async (req, res) => {
     const key = z.uuid().parse(req.params.key);
-    const outcome = receipts.get("agent", key)?.outcome;
+    const outcome = (await receipts.get("agent", key))?.outcome;
     if (outcome?.type === "agent") {
       res.json({ responseId: outcome.responseId });
     } else {
@@ -258,7 +258,7 @@ export function createApp(
         },
         { idempotencyKey: body.key },
       );
-      res.locals.accept(answered.id);
+      await res.locals.accept(answered.id);
       responses.forget(res.locals.readScope, id);
       res.json(await view(res.locals.readScope, answered));
     } catch (e) {
@@ -297,7 +297,7 @@ export function createApp(
     }
   });
   app.use(
-    (
+    async (
       err: unknown,
       _req: express.Request,
       res: express.Response,
@@ -348,7 +348,7 @@ export function createApp(
           : undefined;
       if (responseId && res.locals.accept) {
         try {
-          res.locals.accept(responseId);
+          await res.locals.accept(responseId);
         } catch (receiptError) {
           if (!(receiptError instanceof ReceiptStorageError)) throw receiptError;
           res.status(503).json({ error: receiptError.message, responseId });

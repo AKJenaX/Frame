@@ -5,6 +5,7 @@ export function useConversationScroll(
   conversation: string | null,
   revision: unknown,
   sample = false,
+  requestJump?: { id: string },
 ) {
   const content = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -45,6 +46,15 @@ export function useConversationScroll(
     if (sample) window.scrollTo(0, 0);
     else follow();
   }, [conversation, revision, sample]);
+  useLayoutEffect(() => {
+    if (!requestJump) return;
+    const section = document.getElementById(requestJump.id);
+    if (!section || !content.current?.contains(section)) return;
+    following.current = false;
+    section.focus({ preventScroll: true });
+    section.scrollIntoView({ block: "center", behavior: "instant" });
+    previousTop.current = window.scrollY;
+  }, [requestJump]);
   useLayoutEffect(() => {
     if (!content.current || typeof ResizeObserver === "undefined") return;
     let frame = 0;

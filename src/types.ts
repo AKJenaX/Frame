@@ -41,7 +41,9 @@ export type Turn = {
   id: string;
   prompt: string;
   references: Reference[];
+  campaignBriefSnapshot?: import("./campaign-brief").CampaignBrief;
   editTargetIndex?: number;
+  editSourceKey?: string;
   key: string;
   previousId?: string;
   acceptedId?: string;
@@ -60,6 +62,7 @@ export type AnswerCommand = {
 };
 export type Conversation = {
   id: string;
+  campaignId?: string;
   title: string;
   turns: Turn[];
   updated: number;

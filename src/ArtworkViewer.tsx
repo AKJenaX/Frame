@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, useRef, useState } from "react";
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -10,7 +11,8 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { artworkIndex, type Artwork } from "./artwork-index";
+import { artworkIndex, artworkVersions, type Artwork } from "./artwork-index";
+import { ArtworkComparison, VersionHistory } from "./ArtworkVersions";
 import {
   RefinementChoice,
   type RefinementChoiceValue,
@@ -22,6 +24,8 @@ import type { Turn } from "./types";
 // Only the open viewer indexes the conversation. No prefetching signed URLs.
 export const ArtworkContext = createContext<{
   turns: Turn[];
+  approvedKeys?: ReadonlySet<string>;
+  approve?: (art: Artwork, shouldApprove: boolean) => string | undefined;
   draftTarget?: { url: string; key?: string; name: string; request?: number };
   referenceLimitReason?: (url: string) => string | undefined;
   refine: (art: Artwork, choice?: RefinementChoiceValue) => void;
@@ -107,6 +111,16 @@ function Viewer({
   const current = images[index];
   const url = current?.file.url ?? src;
   const [zoom, setZoom] = useState(false);
+  const [approvalError, setApprovalError] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [comparisonOpen, setComparisonOpen] = useState(false);
+  const source = current?.editSource;
+  const comparing = !!source && comparisonOpen;
+  const versions = useMemo(
+    () => (current ? artworkVersions(images, current) : []),
+    [images, current],
+  );
+  const hasHistory = !!source || versions.length > 1;
   const [loaded, setLoaded] = useState("");
   const [failed, setFailed] = useState("");
   const unavailable = current
@@ -120,6 +134,7 @@ function Viewer({
       ? "Preview unavailable. Close to refresh the media link."
       : "");
   const ready = loaded === url && !error;
+  const approved = !!current && !!session?.approvedKeys?.has(current.key);
   const canRefine =
     current && session && supportedReferenceMime(current.file.mime_type);
   const inDraft =
@@ -134,18 +149,31 @@ function Viewer({
     current && session?.referenceLimitReason?.(current.file.url);
   const actionBlocked =
     disabledReason || (!needsChoice && keepBlocked) || undefined;
-  const move = (step: number) => {
-    if (!images[index + step]) return;
+  function selectArtwork(next: string) {
+    if (next === key) return;
+    setApprovalError("");
     setZoom(false);
     setFailed("");
     setLoaded("");
-    select(images[index + step].key);
+    setComparisonOpen(false);
+    select(next);
+  }
+  const move = (step: number) => {
+    const next = images[index + step];
+    if (next) selectArtwork(next.key);
   };
   return (
     <div
       className="viewer-layout"
       onKeyDown={(event) => {
-        if (zoom || event.altKey || event.ctrlKey || event.metaKey || index < 0)
+        if (
+          event.defaultPrevented ||
+          zoom ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          index < 0
+        )
           return;
         if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
           event.preventDefault();
@@ -163,7 +191,7 @@ function Viewer({
         </strong>
         <button
           type="button"
-          disabled={!ready}
+          disabled={!ready || comparing}
           aria-label={zoom ? "Fit image" : "Zoom in"}
           onClick={() => setZoom(!zoom)}
         >
@@ -195,26 +223,44 @@ function Viewer({
         </button>
       </div>
       <div
-        key={key ?? url}
-        className="viewer-image"
-        data-zoomed={zoom}
-        tabIndex={zoom ? 0 : undefined}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) close();
-        }}
+        className="viewer-artwork"
+        data-has-history={hasHistory && historyOpen}
       >
-        {error ? (
-          <p role="alert">{error}</p>
+        {comparing && current && source ? (
+          <ArtworkComparison current={current} source={source} />
         ) : (
-          <>
-            {!ready && <span role="status">Loading image…</span>}
-            <img
-              src={url}
-              alt={current ? "Artwork from request " + current.request : alt}
-              onLoad={() => setLoaded(url)}
-              onError={() => setFailed(url)}
-            />
-          </>
+          <div
+            key={key ?? url}
+            className="viewer-image"
+            data-zoomed={zoom}
+            tabIndex={zoom ? 0 : undefined}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) close();
+            }}
+          >
+            {error ? (
+              <p role="alert">{error}</p>
+            ) : (
+              <>
+                {!ready && <span role="status">Loading image…</span>}
+                <img
+                  src={url}
+                  alt={
+                    current ? "Artwork from request " + current.request : alt
+                  }
+                  onLoad={() => setLoaded(url)}
+                  onError={() => setFailed(url)}
+                />
+              </>
+            )}
+          </div>
+        )}
+        {hasHistory && historyOpen && current && (
+          <VersionHistory
+            versions={versions}
+            current={current}
+            onSelect={selectArtwork}
+          />
         )}
       </div>
       {current && (
@@ -245,6 +291,46 @@ function Viewer({
           <div className="viewer-brief" title={current.prompt}>
             {current.prompt}
           </div>
+          {session?.approve && (
+            <button
+              type="button"
+              className="viewer-version-action viewer-approve"
+              aria-label="Approve image"
+              aria-pressed={approved}
+              disabled={!approved && (!ready || !!unavailable)}
+              onClick={() =>
+                setApprovalError(session.approve?.(current, !approved) ?? "")
+              }
+            >
+              <Check size={15} aria-hidden="true" />{" "}
+              {approved ? "Approved" : "Approve"}
+            </button>
+          )}
+          {approvalError && <small role="alert">{approvalError}</small>}
+          {hasHistory && (
+            <button
+              type="button"
+              className="viewer-version-action"
+              aria-pressed={historyOpen}
+              onClick={() => setHistoryOpen(!historyOpen)}
+            >
+              Version history
+            </button>
+          )}
+          {source && (
+            <button
+              type="button"
+              className="viewer-version-action"
+              aria-pressed={comparing}
+              onClick={() => {
+                setZoom(false);
+                if (comparing) setLoaded("");
+                setComparisonOpen(!comparisonOpen);
+              }}
+            >
+              Compare with source
+            </button>
+          )}
           {canRefine &&
             (needsChoice ? (
               <RefinementChoice

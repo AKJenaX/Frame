@@ -14,14 +14,20 @@ Frame is a conversational workspace for creating and refining images with the **
 - **Return to work.** Reopen browser history, resume an accepted task by ID or request cancellation.
 - **Share a review workspace.** A reviewer login protects the hosted studio and its provider APIs.
 
+## Campaign workspaces
+
+- Create named campaigns with separate conversations, briefs, version history and approved sets. A saved brief can include a reference image and Keep/Change instructions. Apply it explicitly to a draft before sending.
+- Open **Campaign brief at send time** beneath a request to see the saved brief from that moment. The snapshot is local context. The prompt and attached references determine what Frame submits.
+- Inspect an edit beside its source, then approve images and add notes from **Approved selects**. Deleting a conversation removes its approvals and notes from the campaign set after confirmation.
+- Campaigns, notes and history are stored in the current browser. **Export ZIP** downloads the approved images from supported fal media hosts while their links are available. Notes and brief snapshots stay in Frame.
+
 ## Version 2 — Priorities
 
-1. **Durable history and recovery** — Recover accepted jobs after a server restart or loss of browser data.
+1. **Durable campaign history** — Restore campaign conversations and saved media across devices or after losing browser data.
 2. **Spending controls** — Show usage and enforce budgets and rate limits to prevent unexpected charges.
 3. **Video generation and editing** — Animate a selected image or revise a clip when approved video models are available.
 4. **Individual accounts** — Keep each creator’s work private and available across devices.
 5. **Searchable media library** — Find and reopen saved artwork after provider links expire.
-6. **Reusable briefs** — Save prompts and reference combinations for recurring campaigns.
 
 ## Screenshots
 
@@ -111,7 +117,7 @@ On Render, set FRAME_RECEIPTS_PATH to a file on a mounted persistent disk outsid
 ## Security and operations
 
 - Keep provider credentials out of frontend variables, Git and reviewer instructions. Use the built Express service for hosted review.
-- Run one instance. Sessions expire after eight hours. Restarts discard sessions and in-memory submission receipts. Logging out leaves browser history on that device.
+- Run one instance. Sessions expire after eight hours. Restarts discard reviewer sessions. Submission receipts survive restarts when the configured SQLite file is on persistent storage. Logging out leaves browser history on that device.
 - Frame checks file signatures and limits each upload to 10 MiB. Supported formats are JPEG, PNG, WebP, MP4 and WebM. Provider URLs may expire or remain accessible to anyone with the link.
 - `GET /api/health` reports local configuration and execution policy. It does not verify provider access or credits. Frame has no spending cap.
 

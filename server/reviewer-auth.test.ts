@@ -88,7 +88,7 @@ test("studio policy confines scripts and connections while allowing HTTPS media"
     for (const directive of [
       "script-src 'self'",
       "style-src 'self'",
-      "connect-src 'self'",
+      "connect-src 'self' https://fal.media https://*.fal.media",
       "img-src 'self' https:",
       "media-src 'self' https:",
     ]) assert.ok(policy.includes(directive), directive);

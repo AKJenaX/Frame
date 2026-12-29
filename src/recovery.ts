@@ -1,4 +1,5 @@
 import type { AnswerCommand, Conversation, Snapshot, Turn } from "./types";
+import { restoreCampaignBriefSnapshot } from "./campaign-brief";
 import { isModelKind } from "../server/model-contract";
 import {
   cleanRecords,
@@ -242,6 +243,7 @@ function recoverDamagedTurn(t: Turn, index: number): Turn | undefined {
     key: typeof t.key === "string" ? t.key : "",
     prompt: typeof t.prompt === "string" ? t.prompt : "Recovered request",
     references: [],
+    campaignBriefSnapshot: restoreCampaignBriefSnapshot(t.campaignBriefSnapshot),
     error:
       "Some saved details are unavailable. Refresh the accepted task to recover its current state.",
   };
@@ -327,6 +329,11 @@ export function restoreHistory(
                   Array.isArray(t.modelTask.artifacts)));
 
             if (!valid) return recoverDamagedTurn(t, index);
+            if (t.campaignBriefSnapshot !== undefined)
+              t = {
+                ...t,
+                campaignBriefSnapshot: restoreCampaignBriefSnapshot(t.campaignBriefSnapshot),
+              };
             const warning =
               "Some saved details were damaged. Refresh the existing task to recover its current state.";
             const originalPending = t.snapshot?.pending;

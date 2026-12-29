@@ -42,6 +42,7 @@ import {
 import type { UseReference } from "./MediaResults";
 import { AgentOutput } from "./AgentOutput";
 import { ArtworkContext, InspectImage } from "./ArtworkViewer";
+import { artworkLabel } from "./ArtworkVersions";
 import { artworkIndex } from "./artwork-index";
 import { ArtifactCards, resultLabel } from "./MediaResults";
 import {
@@ -74,6 +75,33 @@ import {
   loadHealth,
 } from "./connection";
 
+import { ApprovedSelectsDialog } from "./ApprovedSelectsDialog";
+import {
+  APPROVED_SELECTS_LIMIT,
+  approvedSelectId,
+  updateApprovalNote,
+  type ApprovedSelect,
+} from "./approved-selects";
+import { CampaignBriefDialog } from "./CampaignBriefDialog";
+import {
+  parseCampaignBrief,
+  planCampaignDraft,
+  type CampaignBrief,
+} from "./campaign-brief";
+import { CampaignDraftSummary, CampaignWorkspace } from "./CampaignWorkspace";
+import {
+  CAMPAIGN_WORKSPACES_KEY,
+  DEFAULT_CAMPAIGN_ID,
+  campaignConversations,
+  deleteCampaignConversation,
+  emptyCampaignWorkspaces,
+  nameCampaign,
+  readCampaignWorkspaces,
+  saveCampaignWorkspaces,
+  type Campaign,
+  type CampaignWorkspaces,
+} from "./campaign-workspaces";
+import "./campaign-brief.css";
 import { PromptComposer } from "./PromptComposer";
 import { ConnectionDialog } from "./ConnectionDialog";
 import { sessionValue, saveSessionValue } from "./storage";
@@ -98,6 +126,7 @@ import { Picker, StudioHints } from "./StudioControls";
 import { Welcome, examples } from "./Welcome";
 import "./welcome.css";
 import "./workspace.css";
+import "./artwork-versions.css";
 
 function readHistory(raw: string | null): Conversation[] {
   try {
@@ -179,6 +208,7 @@ function App() {
       readHistory(history.read()),
     ),
     [selected, setSelected] = useState<string | null>(null),
+    [requestJump, setRequestJump] = useState<{ id: string }>(),
     [prompt, setPrompt] = useState(""),
     [starter, setStarter] = useState<(typeof examples)[number]>(),
     [refining, setRefining] = useState(false),
@@ -199,6 +229,79 @@ function App() {
     [urlOpen, setUrlOpen] = useState(false),
     [url, setUrl] = useState(""),
     [mime, setMime] = useState<Reference["mime"]>("image/png");
+  const [workspaces, setWorkspaces] = useState(() => {
+    try {
+      return readCampaignWorkspaces(window.localStorage);
+    } catch {
+      return emptyCampaignWorkspaces();
+    }
+  });
+  const [activeCampaignId, setActiveCampaignId] = useState(workspaces.activeId);
+  const activeCampaign = workspaces.campaigns.find((item) => item.id === activeCampaignId)
+    ?? workspaces.campaigns.find((item) => item.id === DEFAULT_CAMPAIGN_ID)!;
+  const { brief: campaignBrief, approved } = activeCampaign;
+  const campaignChats = campaignConversations(chats, activeCampaign.id, workspaces.campaigns);
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === CAMPAIGN_WORKSPACES_KEY || event.key === null) {
+        try {
+          setWorkspaces(readCampaignWorkspaces(window.localStorage));
+        } catch {
+          // Keep this tab's last readable campaign list.
+        }
+      }
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+
+  function persistCampaigns(next: CampaignWorkspaces) {
+    saveCampaignWorkspaces(window.localStorage, next);
+    setWorkspaces(next);
+  }
+
+  function updateCampaign(change: (campaign: Campaign) => Campaign) {
+    const saved = readCampaignWorkspaces(window.localStorage);
+    if (!saved.campaigns.some((campaign) => campaign.id === activeCampaign.id))
+      throw new Error("This campaign is unavailable. Reopen Frame to refresh campaigns.");
+    persistCampaigns({
+      ...saved,
+      campaigns: saved.campaigns.map((campaign) => campaign.id === activeCampaign.id ? change(campaign) : campaign),
+    });
+  }
+
+  function updateApproval(item: ApprovedSelect, shouldApprove: boolean) {
+    try {
+      updateCampaign((campaign) => {
+        const key = approvedSelectId(item);
+        const remaining = campaign.approved.filter((entry) => approvedSelectId(entry) !== key);
+        if (shouldApprove && remaining.length !== campaign.approved.length)
+          return campaign;
+        if (shouldApprove && remaining.length >= APPROVED_SELECTS_LIMIT)
+          throw new RangeError("Remove a select before adding another. The campaign set holds up to 24 images.");
+        return { ...campaign, approved: shouldApprove ? [...remaining, item] : remaining };
+      });
+    } catch (error) {
+      return error instanceof RangeError
+        ? error.message
+        : "Could not save the campaign set. Check browser storage.";
+    }
+  }
+
+  function saveApprovalNote(item: ApprovedSelect, note: string) {
+    try {
+      let found = false;
+      updateCampaign((campaign) => {
+        const approved = updateApprovalNote(campaign.approved, item, note);
+        found = approved !== undefined;
+        return approved ? { ...campaign, approved } : campaign;
+      });
+      if (!found) return "This image is no longer approved. Reopen the set to see current selects.";
+    } catch {
+      return "Could not save the approval note. Check browser storage.";
+    }
+  }
+
   const [uploads] = useState(
     () =>
       new ReferenceSession(setRefs, (message, failed) => {
@@ -284,7 +387,7 @@ function App() {
   function editBlocked() {
     return (refining || modelEditing) && !editReady(refs, readyImages);
   }
-  const chat = chats.find((c) => c.id === selected),
+  const chat = campaignChats.find((c) => c.id === selected),
     last = chat?.turns.at(-1),
     observedTurn =
       busy && !last?.cancelRequested && !cancelling ? last : undefined,
@@ -340,7 +443,7 @@ function App() {
         setError("The app server is unavailable. Start it with npm run dev."),
       );
   }, []);
-  const thread = useConversationScroll(selected, chat?.turns, sample);
+  const thread = useConversationScroll(selected, chat?.turns, sample, requestJump);
   function update(
     cid: string,
     tid: string,
@@ -803,9 +906,14 @@ function App() {
       );
       return;
     }
-    const editTargetIndex = refining
-      ? refinementTargetIndex(refs, draftTarget?.url)
-      : undefined;
+    const imageIndices = refs.flatMap((ref, index) =>
+      ref.mime.startsWith("image/") ? [index] : [],
+    );
+    const editTargetIndex = refining && draftTarget
+      ? refinementTargetIndex(refs, draftTarget.url)
+      : (refining || modelEditing) && imageIndices.length === 1
+        ? imageIndices[0]
+        : undefined;
     if (refining && draftTarget && editTargetIndex === undefined) {
       setError("The selected edit target is unavailable. Choose an image before sending.");
       return;
@@ -815,7 +923,9 @@ function App() {
       id: crypto.randomUUID(),
       prompt: prompt.trim(),
       references: refs,
+      campaignBriefSnapshot: parseCampaignBrief(campaignBrief),
       editTargetIndex,
+      editSourceKey: editTargetIndex === undefined ? undefined : draftTarget?.key,
       key: crypto.randomUUID(),
       ...(mode === "model"
         ? { mode, modelKind }
@@ -838,6 +948,7 @@ function App() {
       : [
           {
             id: cid,
+            campaignId: activeCampaign.id,
             title: prompt.trim().slice(0, 55),
             updated: Date.now(),
             turns: [turn],
@@ -1038,6 +1149,26 @@ function App() {
     });
   }
 
+  function applyCampaignBrief(brief: CampaignBrief) {
+    if (busyRef.current || uploading || waiting || unresolved(last))
+      return "Wait for the current task or upload to finish.";
+    try {
+      const draft = planCampaignDraft(brief, {
+        prompt,
+        references: uploads.references,
+        promptLimit: mode === "model" ? 2000 : 8000,
+        textToImage,
+      });
+      if (draft.reference) uploads.attach(draft.reference);
+      setPrompt(draft.prompt);
+      setError("");
+      setReferenceNotice("Campaign brief applied. Review the draft before sending.");
+      focusRefinementDraft();
+    } catch (error) {
+      return (error as Error).message;
+    }
+  }
+
   const reuseGenerated =
     (request: number): UseReference =>
     (media, name, artworkKey, choice) => {
@@ -1124,6 +1255,101 @@ function App() {
     setError("");
     setMobile(false);
   }
+  function deleteCurrentConversation() {
+    if (!chat || busyRef.current || uploading || unresolved(last)) return;
+    if (!window.confirm(
+      "Delete this conversation? Its approved images and approval notes will be removed from the campaign set. Any unsent draft will also be cleared.",
+    )) return;
+    try {
+      deleteCampaignConversation(
+        chat.id,
+        chatsRef.current,
+        readCampaignWorkspaces(window.localStorage),
+        (next) => {
+          try {
+            storeChats(next, true);
+          } catch {
+            throw new Error("Could not save the conversation history. Check browser storage and other tabs before trying again.");
+          }
+        },
+        persistCampaigns,
+      );
+      newChat();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not delete the conversation.");
+    }
+  }
+
+  function confirmLeavingDraft() {
+    return !(prompt.trim() || refs.length || url.trim())
+      || window.confirm("Leave this draft? Your unsent prompt and attachments will be cleared.");
+  }
+
+  function openConversation(conversation: Conversation) {
+    if (busyRef.current || uploading) return false;
+    const restored = selection(conversation.turns.at(-1));
+    setMode(restored?.mode ?? "");
+    if (restored?.mode === "model") {
+      setModelKind(restored.kind);
+      setMime("image/png");
+    }
+    history.flush();
+    setSelected(conversation.id);
+    setSample(false);
+    setMobile(false);
+    setError("");
+    setPrompt("");
+    resetAttachments();
+    return true;
+  }
+
+  function openCampaignRequest(conversation: Conversation, request: number) {
+    if (conversation.id !== chat?.id &&
+        (!confirmLeavingDraft() || !openConversation(conversation))) return false;
+    setRequestJump({ id: "saved-request-" + request });
+    return true;
+  }
+
+  function switchCampaign(id: string) {
+    if (id === activeCampaign.id || busyRef.current || uploading || !confirmLeavingDraft()) return false;
+    try {
+      const saved = readCampaignWorkspaces(window.localStorage);
+      if (!saved.campaigns.some((campaign) => campaign.id === id))
+        return "This campaign could not be found. Reopen Frame to refresh campaigns.";
+      persistCampaigns({ ...saved, activeId: id });
+      newChat();
+      setActiveCampaignId(id);
+      return true;
+    } catch {
+      return "Could not open the campaign. Check browser storage.";
+    }
+  }
+
+  function saveCampaignName(name: string, create: boolean) {
+    if (create && (busyRef.current || uploading)) return false;
+    try {
+      const saved = readCampaignWorkspaces(window.localStorage);
+      const id = create ? crypto.randomUUID() : activeCampaign.id;
+      if (!create && !saved.campaigns.some((campaign) => campaign.id === id))
+        return "This campaign could not be found. Reopen Frame to refresh campaigns.";
+      let next: CampaignWorkspaces;
+      try {
+        next = nameCampaign(saved, id, name);
+      } catch (error) {
+        return error instanceof Error ? error.message : "Invalid campaign name.";
+      }
+      if (create && !confirmLeavingDraft()) return false;
+      persistCampaigns(next);
+      if (create) {
+        newChat();
+        setActiveCampaignId(id);
+      }
+      return true;
+    } catch {
+      return "Could not save the campaign. Check browser storage.";
+    }
+  }
+
   const [collapsed, setCollapsed] = useState(true);
   const menu = useRef<HTMLButtonElement>(null);
   const drawer = useRef<HTMLElement>(null);
@@ -1244,14 +1470,11 @@ function App() {
             <History size={15} /> History
           </strong>
           <span>
-            {chats.length > 0 && (
+            {campaignChats.length > 0 && (
               <button
                 aria-label="Delete current conversation"
-                disabled={busy || !selected || unresolved(last)}
-                onClick={() => {
-                  storeChats(chatsRef.current.filter((x) => x.id !== selected));
-                  newChat();
-                }}
+                disabled={busy || uploading || !chat || unresolved(last)}
+                onClick={deleteCurrentConversation}
               >
                 Clear selected
               </button>
@@ -1259,8 +1482,8 @@ function App() {
           </span>
         </div>
         <div className="history">
-          {chats.length ? (
-            [...chats]
+          {campaignChats.length ? (
+            [...campaignChats]
               .sort((a, b) => b.updated - a.updated)
               .map((c, index, sorted) => (
                 <React.Fragment key={c.id}>
@@ -1276,21 +1499,7 @@ function App() {
                     className={`history-item ${selected === c.id ? "current" : ""}`}
                     aria-current={selected === c.id ? "page" : undefined}
                     title={c.title}
-                    onClick={() => {
-                      const restored = selection(c.turns.at(-1));
-                      setMode(restored?.mode ?? "");
-                      if (restored?.mode === "model") {
-                        setModelKind(restored.kind);
-                        setMime("image/png");
-                      }
-                      history.flush();
-                      setSelected(c.id);
-                      setSample(false);
-                      setMobile(false);
-                      setError("");
-                      setPrompt("");
-                      resetAttachments();
-                    }}
+                    onClick={() => openConversation(c)}
                   >
                     {(!collapsed || mobile) && (
                       <HistoryPreview conversation={c} />
@@ -1466,6 +1675,14 @@ function App() {
                     chat
                       ? {
                           turns: chat.turns,
+                          approvedKeys: new Set(approved
+                            .filter((item) => item.conversationId === chat.id)
+                            .map((item) => item.artworkKey)),
+                          approve: (art, shouldApprove) => updateApproval({
+                            conversationId: chat.id,
+                            artworkKey: art.key,
+                            name: artworkLabel(art),
+                          }, shouldApprove),
                           draftTarget: draftTarget && draftTargetReference
                             ? {
                                 ...draftTarget,
@@ -1492,6 +1709,8 @@ function App() {
                   <React.Fragment key={t.id}>
                     <CreativeBrief
                       prompt={t.prompt}
+                      campaignBriefSnapshot={t.campaignBriefSnapshot}
+                      id={"saved-request-" + (index + 1)}
                       number={index + 1}
                       onReuse={() => reuseBrief(t)}
                       reuseDisabledReason={reuseBlockedReason}
@@ -1815,6 +2034,40 @@ function App() {
     return (
       <>
         <PromptComposer
+          campaignSummary={<CampaignDraftSummary campaign={activeCampaign} />}
+          campaignControls={
+            <>
+              <CampaignWorkspace
+                campaigns={workspaces.campaigns}
+                active={activeCampaign}
+                conversations={campaignChats}
+                switchingBlocked={busy || uploading}
+                onSwitch={switchCampaign}
+                onCreate={(name) => saveCampaignName(name, true)}
+                onRename={(name) => saveCampaignName(name, false)}
+                onOpenRequest={openCampaignRequest}
+              />
+              <CampaignBriefDialog
+                saved={campaignBrief}
+                references={refs}
+                applyBlocked={busy || uploading || waiting || unresolved(last)}
+                onSave={(brief) => {
+                  try {
+                    updateCampaign((campaign) => ({ ...campaign, brief }));
+                  } catch {
+                    return "The brief could not be saved. Check browser storage and try again.";
+                  }
+                }}
+                onApply={applyCampaignBrief}
+              />
+              <ApprovedSelectsDialog
+                approved={approved}
+                conversations={campaignChats}
+                onRemove={(item) => updateApproval(item, false)}
+                onSaveNote={saveApprovalNote}
+              />
+            </>
+          }
           modeControls={
             <div className="generation-mode">
               <Picker

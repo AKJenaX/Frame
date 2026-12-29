@@ -15,6 +15,8 @@ import { refinementTargetIndex } from "./references";
 
 type Props = {
   modeControls?: React.ReactNode;
+  campaignControls?: React.ReactNode;
+  campaignSummary?: React.ReactNode;
   policyNote?: React.ReactNode;
   refining?: boolean;
   targetUrl?: string;
@@ -124,48 +126,51 @@ export function PromptComposer(props: Props) {
         <label className="sr-only" htmlFor="prompt">
           Describe your creative idea
         </label>
-        <div className="writing-area">
-          <span className="prompt-mark" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-          <textarea
-            id="prompt"
-            aria-describedby="brief-notes"
-            rows={2}
-            placeholder={
-              waiting
-                ? "Answer the question above to continue…"
-                : refining
-                  ? "Keep the composition, soften the light…"
-                  : references.length
-                    ? "Describe how to use your references…"
-                    : "Describe the world you want to create…"
-            }
-            value={props.prompt}
-            disabled={busy || waiting}
-            maxLength={limit}
-            onChange={(event) => props.onPrompt(event.target.value)}
-            onKeyDown={(event) => {
-              if (
-                event.key === "Enter" &&
-                !event.shiftKey &&
-                !event.nativeEvent.isComposing
-              ) {
-                event.preventDefault();
-                if (canSend) props.onSubmit();
+        <div className="composer-writing-layout" data-campaign={!!props.campaignSummary}>
+          <div className="writing-area">
+            <span className="prompt-mark" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+            <textarea
+              id="prompt"
+              aria-describedby="brief-notes"
+              rows={2}
+              placeholder={
+                waiting
+                  ? "Answer the question above to continue…"
+                  : refining
+                    ? "Keep the composition, soften the light…"
+                    : references.length
+                      ? "Describe how to use your references…"
+                      : "Describe the world you want to create…"
               }
-            }}
-          />
-          {props.prompt.length > 0 && (
-            <small
-              className="character-count"
-              data-near-limit={props.prompt.length >= limit * 0.9}
-            >
-              {props.prompt.length} / {limit}
-            </small>
-          )}
+              value={props.prompt}
+              disabled={busy || waiting}
+              maxLength={limit}
+              onChange={(event) => props.onPrompt(event.target.value)}
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Enter" &&
+                  !event.shiftKey &&
+                  !event.nativeEvent.isComposing
+                ) {
+                  event.preventDefault();
+                  if (canSend) props.onSubmit();
+                }
+              }}
+            />
+            {props.prompt.length > 0 && (
+              <small
+                className="character-count"
+                data-near-limit={props.prompt.length >= limit * 0.9}
+              >
+                {props.prompt.length} / {limit}
+              </small>
+            )}
+          </div>
+          {props.campaignSummary}
         </div>
         <div className="composer-tools">
           <div className="row">
@@ -309,6 +314,7 @@ export function PromptComposer(props: Props) {
         )}
       </div>
       <div className="brief-notes" id="brief-notes">
+        {props.campaignControls}
         {props.policyNote && (
           <div className="policy-note">
             <Info size={13} aria-hidden="true" />

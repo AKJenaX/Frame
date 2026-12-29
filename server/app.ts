@@ -43,14 +43,14 @@ export function createApp(
   );
   app.disable("x-powered-by");
   // The login renderer replaces this CSP with its per-response nonce policy.
-  // External HTTPS references are displayed as media only. API calls stay local.
+  // Only fal media hosts can be downloaded for campaign export. API calls stay local.
   app.use((_req, res, next) => {
     res.set({
       "Content-Security-Policy": [
         "default-src 'none'",
         "script-src 'self'",
         "style-src 'self'",
-        "connect-src 'self'",
+        "connect-src 'self' https://fal.media https://*.fal.media",
         "img-src 'self' https:",
         "media-src 'self' https:",
         "font-src 'self'",

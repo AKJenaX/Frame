@@ -1,0 +1,224 @@
+1
+00:00:00,000 --> 00:00:04,560
+Keep the bottle. Keep the composition. Just
+change the background.
+
+2
+00:00:04,600 --> 00:00:09,160
+That sounds simple, until you have six
+versions of the same shot.
+
+3
+00:00:09,200 --> 00:00:13,760
+Which one did the client mean? And what was
+the original brief?
+
+4
+00:00:13,800 --> 00:00:18,360
+Frame Studio keeps those decisions together,
+in one conversation.
+
+5
+00:00:18,400 --> 00:00:22,960
+Here's how a designer might use it for a
+fragrance campaign.
+
+6
+00:00:23,000 --> 00:00:27,560
+The hosted studio opens behind a reviewer
+login.
+
+7
+00:00:27,600 --> 00:00:32,160
+The server checks the credentials and
+creates a private session.
+
+8
+00:00:32,200 --> 00:00:36,760
+The provider key stays on the server,
+outside the browser.
+
+9
+00:00:36,800 --> 00:00:41,360
+Inside the studio, the starting point is a
+simple image brief.
+
+10
+00:00:41,400 --> 00:00:45,960
+You can write your own, or choose an example
+from the gallery.
+
+11
+00:00:46,000 --> 00:00:50,560
+Let's start with product photography.
+Selecting it loads an editable draft.
+
+12
+00:00:50,600 --> 00:00:55,160
+For this campaign, the bottle needs to stand
+out against warm stone.
+
+13
+00:00:55,200 --> 00:00:59,760
+The designer can add up to four references
+to the brief.
+
+14
+00:00:59,800 --> 00:01:04,360
+An existing secure link attaches without
+uploading a second copy.
+
+15
+00:01:04,400 --> 00:01:08,960
+Choosing a new local file can upload it
+immediately, before you send.
+
+16
+00:01:09,000 --> 00:01:13,560
+That's why the composer explains the
+difference beside the controls.
+
+17
+00:01:13,600 --> 00:01:18,160
+Behind the interface, React and TypeScript
+manage the conversation.
+
+18
+00:01:18,200 --> 00:01:22,760
+An Express server sends the brief to the fal
+Agent SDK.
+
+19
+00:01:22,800 --> 00:01:27,360
+It streams updates back, including
+questions, operations, and image results.
+
+20
+00:01:27,400 --> 00:01:31,960
+Here are two real results from the deployed
+version of Frame.
+
+21
+00:01:32,000 --> 00:01:36,560
+For the first shot, I asked for amber glass
+on pale sandstone.
+
+22
+00:01:36,600 --> 00:01:41,160
+Flux Schnell gave me the warm ivory backdrop
+and soft studio light.
+
+23
+00:01:41,200 --> 00:01:45,760
+For a real result, Refine this image
+attaches the selected artwork.
+
+24
+00:01:45,800 --> 00:01:50,360
+The reference identifies the source request,
+so the designer can check it.
+
+25
+00:01:50,400 --> 00:01:54,960
+The second request changes just one thing.
+Make the background sage green.
+
+26
+00:01:55,000 --> 00:01:59,560
+I sent that edit in the same conversation,
+with the first image attached.
+
+27
+00:01:59,600 --> 00:02:04,160
+The agent used Nano Banana for the edit.
+Here’s the comparison.
+
+28
+00:02:04,200 --> 00:02:08,760
+Look at the cap and the edge of the stone.
+They still line up.
+
+29
+00:02:08,800 --> 00:02:13,360
+But zoom in on the label. I asked for no
+text, and there it is.
+
+30
+00:02:13,400 --> 00:02:17,960
+I’d keep the color direction and fix the
+lettering before publication.
+
+31
+00:02:18,000 --> 00:02:22,560
+Here’s how I’d save that decision in a
+campaign brief.
+
+32
+00:02:22,600 --> 00:02:27,160
+Keep records what must stay the same. Change
+describes the next edit.
+
+33
+00:02:27,200 --> 00:02:31,760
+I can also mark a favorite and leave a note
+explaining why.
+
+34
+00:02:31,800 --> 00:02:36,360
+That’s the decision I want to remember when
+I open this campaign again.
+
+35
+00:02:36,400 --> 00:02:40,960
+Frame saves the conversation in this browser
+for the next review.
+
+36
+00:02:41,000 --> 00:02:45,560
+That choice kept the first version simple,
+with one important tradeoff.
+
+37
+00:02:45,600 --> 00:02:50,160
+Clearing browser data can remove the history
+that connects those images.
+
+38
+00:02:50,200 --> 00:02:54,760
+So what happens when the connection drops
+during a generation?
+
+39
+00:02:54,800 --> 00:02:59,360
+Frame saves the request before sending it to
+the server.
+
+40
+00:02:59,400 --> 00:03:03,960
+Once accepted, the response ID lets Frame
+check that same task.
+
+41
+00:03:04,000 --> 00:03:08,560
+That matters because starting over could
+charge for the same work twice.
+
+42
+00:03:08,600 --> 00:03:13,160
+Version one prioritizes creating an image
+and returning to a specific revision.
+
+43
+00:03:13,200 --> 00:03:17,760
+Next come durable history and spending
+controls, to protect work and credits.
+
+44
+00:03:17,800 --> 00:03:22,360
+Video comes later, because the approved
+models cover images only.
+
+45
+00:03:22,400 --> 00:03:26,960
+That's Frame Studio. One place to pick up
+where the brief left off.

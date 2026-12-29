@@ -29,6 +29,44 @@
   font-synthesis: none;
   font-weight: 400;
 }
+@media not (forced-colors: active) {
+  @media (pointer: fine) {
+    :root {
+      --scroll-track: #171418;
+      --scroll-thumb: #7d686d;
+      scrollbar-width: thin;
+      scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+    }
+    @supports selector(::-webkit-scrollbar) {
+      :root {
+        scrollbar-width: auto;
+        scrollbar-color: auto;
+      }
+      :root::-webkit-scrollbar {
+        width: 12px;
+        height: 12px;
+      }
+      :root::-webkit-scrollbar-track,
+      :root::-webkit-scrollbar-corner {
+        background: var(--scroll-track);
+      }
+      :root::-webkit-scrollbar-thumb {
+        background: var(--scroll-thumb);
+        border: 2px solid var(--scroll-track);
+        border-radius: 999px;
+      }
+      :root::-webkit-scrollbar-thumb:hover {
+        background: #ad887e;
+      }
+      :root::-webkit-scrollbar-thumb:active {
+        background: var(--accent);
+      }
+      :root::-webkit-scrollbar-button {
+        display: none;
+      }
+    }
+  }
+}
 * {
   box-sizing: border-box;
 }

@@ -1,6 +1,6 @@
 # Frame studio redesign - historical implementation and verification
 
-This records the December 13 visual phase only. Current execution modes, error handling, verification counts and the owner-supplied fal Support/payment blocker are documented in README.md, VALIDATION.md and READINESS.md (December 15). Statements below about unchanged routes and the 49-test count apply only to that earlier phase; they are not the current full-project state. No successful live generation is claimed.
+This is an archive of the December 13 visual phase. Its 49-test count and authorization issue apply to that phase only. See the [current workflow](README.md) and [validation record](VALIDATION.md#hosted-agent-sdk-workflow) for the later hosted generation and refinement.
 
 Completed December 13, 2026. This redesign preserves React + TypeScript + Express, the installed `@fal-ai/client@1.11.0-alpha.4`, and the existing fal integration. No credentials, SDK setup, server routes or authorization logic changed. No real fal requests were made. The AGENT-preset 403 remains unresolved.
 
@@ -89,7 +89,7 @@ The isolated `work/studio-ui.mjs` serves actual production assets with synthetic
 
 ## Remaining limitations
 
-- Real generation, provider reference retrieval/upload, Agent questions/approvals, provider idempotency and remote cancellation remain unverified because Agent authorization is blocked. No successful fal result is claimed.
+- At this stage, Agent authorization blocked live checks of generation, provider uploads and retrieval, questions, approvals, idempotency and remote cancellation. The [later hosted run](VALIDATION.md#hosted-agent-sdk-workflow) verified image generation and refinement.
 - Physical mobile touch/keyboard, native reduced-motion preference switching, full screen-reader coverage and GPU/battery performance were not tested. Reduced-motion CSS behavior and WebGL independence were tested as described above.
 - Browser-local history, expiring URLs and non-persisted drafts remain the deliberate V1 storage boundary. Removing a reference does not delete an already uploaded provider object.
 - No public deployment or reviewer-accessible repository was created. No Git commit or push occurred. The redesign does not close the assignment's real prompt-to-media acceptance gap.

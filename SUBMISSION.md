@@ -1,22 +1,31 @@
-# Frame Studio — Submission draft
+# Frame Studio · Submission update
 
-**Unsent.** Share only the reviewer login ID and password privately. Keep all credentials out of this repository.
+**Unsent draft.** Copy this into a private reply to GoStudio. Replace the two reviewer placeholders in the email only. Never include a provider key or database URL.
 
 **To** careers@email.gostudio.ai
 
-**Subject** Product Engineering Intern assignment — Frame Studio
+**Subject** Updated Product Engineering Intern assignment — Frame Studio
 
 Hello GoStudio team,
 
-I built Frame Studio to help a designer revise an image without losing the original brief or references. Version 1 focuses on images and uses the fal Agent SDK for conversational requests. Video creation and editing are on the Version 2 roadmap.
+Thank you for reviewing my original submission. I understand the update window closed on 25 December. If your review process still allows it, could you consider this updated version of Frame Studio?
 
-- [Hosted studio](https://frame-mbms.onrender.com)
-- [Source and setup](https://github.com/AKJenaX/Frame)
-- [One-page write-up](https://github.com/AKJenaX/Frame/blob/main/WRITEUP.md)
-- [Validation record](https://github.com/AKJenaX/Frame/blob/main/VALIDATION.md)
+- [Watch the narrated demo (3:27)](https://drive.google.com/file/d/1fGpH7XVzD-m3Uf2O8QWrOhVjdwxWnPpg/view?usp=drive_link)
+- [Open the deployed studio](https://frame-mbms.onrender.com)
+- [Source code and setup](https://github.com/AKJenaX/Frame)
+- [One-page product write-up](https://github.com/AKJenaX/Frame/blob/main/WRITEUP.md)
+- [Validation and known limitations](https://github.com/AKJenaX/Frame/blob/main/VALIDATION.md)
 
-After signing in with the separately supplied reviewer credentials, open **Sample conversation** to inspect the illustrative artwork. **Try this prompt** loads an editable draft. Please leave it unsent and skip uploads.
+**Reviewer login ID** — [insert privately]
 
-An earlier Agent request produced a real FLUX Schnell image. Two other model attempts outside the approved list were rejected in that response. I paused further generation tests because I could not guarantee that every Agent operation would stay within the six endpoints. Generation on the hosted deployment remains unverified.
+**Reviewer password** — [insert privately]
 
-Thank you for reviewing Frame.
+At 1:27, the demo shows two results from one conversation on the deployed studio. The fal Agent SDK generated a perfume image with FLUX Schnell and refined the selected image with Nano Banana 2.1 Edit. I prioritized preserving the source, comparing revisions and recording creative decisions. Video generation and editing are planned for Version 2.
+
+An earlier run included two rejected model attempts. The separate Direct Model path enforces the six approved endpoints. Strict internal routing in Agent mode remains unverified.
+
+For a walkthrough without using credits, sign in and open **Sample conversation**. It uses bundled artwork. Each browser has its own history, so the recorded conversation is shown in the video.
+
+Thank you for your time and consideration.
+
+Anup Kumar Jena

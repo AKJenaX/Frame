@@ -2,20 +2,20 @@
 
 **Frame is an AI art-direction workspace built with the fal Agent SDK.** Create an image in conversation, refine a specific result, compare versions side by side and record why you chose the final image.
 
-[Open Frame Studio](https://frame-mbms.onrender.com) · [Full demo (3:27)](docs/demo/frame-studio.mp4) · [Run locally](#run-locally) · [Architecture](#how-it-works) · [Original product write-up](WRITEUP.md)
+[Open Frame Studio](https://frame-mbms.onrender.com) · [Watch the demo (3:27)](https://drive.google.com/file/d/1fGpH7XVzD-m3Uf2O8QWrOhVjdwxWnPpg/view?usp=drive_link) · [Product write-up](WRITEUP.md) · [Run locally](#run-locally) · [Architecture](#how-it-works)
 
 ## Demo · One bottle, two backgrounds
 
 > Keep the bottle, camera angle and sandstone plinth. Change only the warm ivory background to muted sage green.
 
-<a href="docs/demo/frame-studio.mp4">
+<a href="https://drive.google.com/file/d/1fGpH7XVzD-m3Uf2O8QWrOhVjdwxWnPpg/view?usp=drive_link">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/demo/frame-studio-cover.jpg">
     <img src="docs/demo/frame-studio-preview.gif" width="960" alt="Open the full Frame Studio demo. An amber perfume bottle is refined from an ivory backdrop to sage green, then compared with its source.">
   </picture>
 </a>
 
-**[Full walkthrough (3:27)](docs/demo/frame-studio.mp4)** · [Download MP4 (18.3 MB)](docs/demo/frame-studio.mp4?raw=true) · [English subtitles](docs/demo/frame-studio.srt)
+**[Watch on Google Drive (3:27)](https://drive.google.com/file/d/1fGpH7XVzD-m3Uf2O8QWrOhVjdwxWnPpg/view?usp=drive_link)** · [Download MP4 (18.3 MB)](docs/demo/frame-studio.mp4?raw=true) · [English subtitles](docs/demo/frame-studio.srt)
 
 The preview above is silent. The full 1080p video includes narration and captions.
 
@@ -214,11 +214,11 @@ Selecting a local file can upload it immediately, before **Send**. Frame limits 
 | Evidence | Scope |
 | --- | --- |
 | [Recorded hosted workflow](docs/demo/frame-studio.mp4) | The deployed Creative Agent returned and displayed a `fal-ai/flux/schnell` image and a `google/nano-banana-2.1/edit` refinement in one conversation. Both appeared in **Compare with source**. |
-| [Earlier development checks](VALIDATION.md) | A separate Agent run produced an image alongside two rejected model attempts. The linked record describes earlier revisions and predates the hosted edit shown in the demo. |
+| [Earlier development run](VALIDATION.md#historical-evidence) | A separate Agent run produced an image alongside two rejected model attempts. Those attempts belong to the earlier run only. |
 | Local walkthrough | The Alpine Pavilion screenshots show campaign controls with sample data. They do not establish live provider behavior. |
 
 **Model routing remains a limitation.** The Agent can attempt models outside the six approved endpoints. A requested model name in a prompt does not enforce that list. Only Direct Model enforces the [server-side contract](server/model-contract.ts).
 
 The recorded run does not verify provider uploads, cancellation, billing, Direct Model execution or ZIP export from live media. Video creation and editing remain outside Version 1.
 
-The [original product write-up](WRITEUP.md), [local demo guide](DEMO.md) and [validation record](VALIDATION.md) document earlier milestones. Their verification notes predate the hosted refinement shown here.
+See the [one-page write-up](WRITEUP.md) for feature priorities, the [demo guide](DEMO.md) for a walkthrough without generation, and the [validation record](VALIDATION.md) for the scope of each check.

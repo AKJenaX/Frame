@@ -1,32 +1,28 @@
-# Frame Studio — Product engineering write-up
+# Frame Studio · Product engineering write-up
 
-A designer might ask, “Keep the bottle and composition, but soften the light.” The difficult part is knowing which image, prompt and references that instruction belongs to. I built Frame around that follow-up.
+[Watch the demo (3:27)](https://drive.google.com/file/d/1fGpH7XVzD-m3Uf2O8QWrOhVjdwxWnPpg/view?usp=drive_link) · [Open the studio](https://frame-mbms.onrender.com) · [Validation record](VALIDATION.md)
 
-## Version 1 — Image creation and refinement
+“Keep the bottle and the lighting. Change only the background.” A designer can give that direction in one sentence. The difficult part is making sure the next edit starts from the right image. I built Frame around that second request.
 
-- **Conversation.** The fal Agent SDK receives the brief and prior response ID. The thread shows streamed progress, clarification questions and approvals.
-- **Results.** Inspect image cards beside the original request and any failed operations.
-- **Refinement.** Choose an image, reuse a prompt or attach up to four photos, videos or HTTPS links. Review the draft before sending.
-- **Recovery.** Reopen browser history, resume an accepted task by ID or request cancellation.
-- **Reviewer access.** A shared login protects the hosted studio and provider APIs.
+## Version 1 · Image creation and refinement
 
-## Version 2 — Priorities
+- **Create in conversation.** The fal Agent SDK receives the prompt, up to four references and the previous response ID for follow-ups. Frame streams progress, questions and artwork into the thread.
+- **Keep the brief with the work.** Each campaign has a reference and **Keep** and **Change** instructions. A request preserves the brief as it stood when sent.
+- **Refine and compare.** Choose **Refine** to put one image into an editable draft. **Compare with source** shows the result beside its parent. Approve a selection, add a reason and export eligible images together.
+- **Recover interrupted work.** Frame saves a request before sending it. If the connection drops, a submission receipt can identify accepted work so the studio can check the same task.
 
-1. **Durable history and recovery** — Restore accepted jobs after restarts or browser data loss.
-2. **Spending controls** — Show usage and enforce budgets and rate limits to avoid surprise charges.
-3. **Video generation and editing** — Animate a selected image or revise a clip once video models are authorized.
-4. **Individual accounts** — Keep projects private while creators move between devices.
-5. **Searchable media library** — Retrieve saved artwork after provider links expire.
-6. **Reusable briefs** — Repeat a campaign’s prompts and reference combinations without rebuilding them.
+## Version 2 · Priorities
+
+1. **Cross-device history and durable media.** A lost browser profile or expired image link can break a campaign’s history. Server receipts alone cannot restore the work.
+2. **Usage reporting and budgets.** Let workspace owners see costs and set spending limits before inviting more people.
+3. **Video creation and editing.** Extend the same review workflow to motion once approved video models are available. All six approved endpoints currently cover images.
 
 ## Why I chose this scope
 
-I prioritized the path from a first brief to a specific revision. **Refine this image** attaches the selected result and leaves the instruction editable. The designer can check the source before committing to another generation. Local files can upload on selection, so the composer explains that separately from Send.
+I prioritized selecting, revising and judging one image before adding more media types. A shared reviewer login protects the hosted workspace. Keeping campaigns in the browser made the first version simpler, while durable receipts address the separate risk of submitting paid work twice.
 
-A dropped connection can leave paid work running. Frame saves the request before dispatch and checks an accepted response by ID. Browser storage kept setup simple, but losing that data can break the link to a running job. That risk puts durable recovery first.
+## What the hosted test taught me
 
-## What I learned
+In one conversation, FLUX Schnell created an amber perfume bottle on pale sandstone. I selected that result and asked for a sage background. Nano Banana 2.1 Edit kept the composition close, but the comparison also exposed unwanted lettering on the bottle. I would keep the color direction and correct the label before publication.
 
-One controlled Agent run displayed a real FLUX Schnell image even though two other model attempts were rejected. A single “Completed” label would have hidden those failures. Frame shows operation outcomes separately from whether the final image loads.
-
-All six approved endpoints are for images. Only the separate Direct Model path enforces that list. The [validation record](VALIDATION.md) documents the earlier run. Strict Agent routing, hosted generation and live editing remain unverified.
+An earlier run produced an image alongside two rejected model attempts. That is why Frame shows individual operation outcomes. Only Direct Model enforces the six-model list. A successful Agent edit cannot guarantee future routing.

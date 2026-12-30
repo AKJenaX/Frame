@@ -1,12 +1,20 @@
-# Frame Studio — Review readiness
+# Frame Studio · Review readiness
 
-The [repository](https://github.com/AKJenaX/Frame), [write-up](WRITEUP.md) and [hosted login](https://frame-mbms.onrender.com) are reachable. The [sample walkthrough](DEMO.md) uses bundled artwork.
+[Hosted studio](https://frame-mbms.onrender.com) · [Video demo (3:27)](https://drive.google.com/file/d/1fGpH7XVzD-m3Uf2O8QWrOhVjdwxWnPpg/view?usp=drive_link) · [Product write-up](WRITEUP.md) · [Validation](VALIDATION.md)
 
-| Area | Evidence and limitations |
+## What a reviewer can check
+
+| Area | Evidence and limits |
 | --- | --- |
-| Image workflow | An earlier Agent run displayed a FLUX Schnell image. Two out-of-list attempts were rejected. Hosted generation and live editing remain unverified. |
-| Execution policy | Agent-only mode blocks new Direct Model requests. The six-endpoint contract applies only to Direct Model submissions. |
-| Recovery | Local tests cover interrupted responses, damaged history and saved answers. Sessions and server receipts are lost on restart. |
-| Video | Playback and references are supported. Generation and editing need authorized video endpoints and are planned for Version 2. |
+| Image creation and editing | The demo shows two results from the deployed Creative Agent in one conversation. FLUX Schnell generated the source and Nano Banana 2.1 Edit refined it. |
+| Studio walkthrough | The [sample guide](DEMO.md) uses bundled artwork and requires no generation. The recorded conversation belongs to the original browser. |
+| Campaign tools | Local examples show saved briefs, historical snapshots, version comparison and approval notes. Campaign history stays in the browser. |
+| Recovery | Submission receipts persist in PostgreSQL or a private SQLite file on persistent storage. Reviewer sessions are in memory, so a restart requires signing in again. A receipt can recover an accepted ID but cannot restore an entire campaign. |
+| Model routing | Agent-only execution disables new Direct Model jobs. It does not restrict the Agent’s internal model choices. Only Direct Model enforces the [six approved IDs](server/model-contract.ts). |
+| Video | Frame accepts supported video references. Video generation and editing are planned for Version 2. |
 
-Before sharing a sample-only workspace, set `FRAME_EXECUTION=none` and remove `FAL_KEY` from the service. The execution flag alone leaves uploads available. Check [the handoff list](CHECKLIST.md) before sending.
+## Before inviting reviewers
+
+Share the reviewer ID and password privately. Follow the [handoff checklist](CHECKLIST.md) and confirm the intended execution policy. A reviewer who can submit a live request may consume provider credits.
+
+For a strictly sample-only deployment, set `FRAME_EXECUTION=none` and leave `FAL_KEY` unset. The execution flag alone leaves uploads and existing task operations available when a provider key is configured. The health endpoint reports configuration only.

@@ -1,12 +1,41 @@
-# Frame — Validation
+# Frame Studio · Validation
 
-## Creative workspace and recovery release
+## Hosted Agent SDK workflow
+
+[Watch the 3:27 demo](https://drive.google.com/file/d/1fGpH7XVzD-m3Uf2O8QWrOhVjdwxWnPpg/view?usp=drive_link) · [Repository video](docs/demo/frame-studio.mp4) · [Captions](docs/demo/frame-studio.srt)
+
+At **1:27**, the video shows saved results from a completed Creative Agent conversation on the deployed Frame application. The walkthrough recreates the shorter draft to explain refinement. Both images came from the hosted run.
+
+| Request | Reported model | Observed result |
+| --- | --- | --- |
+| 1 · Create | `fal-ai/flux/schnell` | Frame displayed an amber perfume bottle on a sandstone plinth against a warm ivory background. |
+| 2 · Refine | `google/nano-banana-2.1/edit` | The first image was the edit target in the same conversation. Frame displayed the sage-background version and showed both images in **Compare with source**. |
+
+The run used one generation and one refinement without retries or a Direct Model fallback. The bottle and plinth stayed visually aligned. The original contained unwanted lettering despite the no-text instruction. The edit addressed the background only.
+
+The **Alpine Pavilion** campaign at 2:18 uses local fixtures. The built-in **Sample conversation** uses bundled artwork. Neither is evidence of a live model call.
+
+## Local checks at `3ac14d1`
+
+The documentation review used Node.js 24.24.0 and synthetic provider responses. No new generation was submitted.
+
+| Check | Result |
+| --- | --- |
+| Automated suite under `server/*.test.ts` | 217 tests discovered, 215 passed, 0 failed, 2 skipped |
+| Frontend and server TypeScript | Both passed with `--noEmit` |
+| PostgreSQL integration | The concurrent claim and restart tests were skipped because no disposable PostgreSQL fixture was configured for this run. See [test setup](README.md#receipts-on-render-free). |
+
+The [receipt tests](server/submission-receipts.test.ts) include SQLite reopening and duplicate prevention. Production uses a configured PostgreSQL database or a private SQLite file on persistent storage. Receipts retain submission metadata and accepted IDs. Browser history and in-memory reviewer sessions have separate lifetimes.
+
+## Earlier release checks
+
+### Creative workspace and recovery release
 
 The release candidate on frame/persistent-submission-receipts passed 195 tests, the frontend and server TypeScript checks, and the production build. Local route tests used fake provider clients to verify edit-target payloads, durable receipt recovery after reopening the database, and rejection of duplicate submissions. In the built studio, the inspiration prompt, keyboard artwork selection, viewer, and both refinement choices worked with illustrative local artwork. The short mobile view had no horizontal overflow.
 
-The local backend ran without a provider key and reported both execution paths disabled. These checks do not establish hosted generation, model routing compliance, or a provider's interpretation of the edit target. Production submission recovery requires FRAME_RECEIPTS_PATH on a private persistent disk.
+That local backend ran without a provider key and reported both execution paths disabled. The release used SQLite for persistent receipts. [PostgreSQL support](server/postgres-receipts.ts) was added later.
 
-## Submission checks
+### Submission checks at `3fb0618`
 
 At application revision `3fb0618`, 172 tests passed with no failures or skips on Node 24.24.0. Both TypeScript checks, server compilation and the Vite production build passed. Tests used local fixtures. Public checks reached the GitHub repository, write-up and hosted login page. These checks establish neither provider authorization nor live generation.
 
@@ -44,6 +73,6 @@ Earlier local browser fixtures exercised a 390px layout, image reuse, diagnostic
 
 ## Open verification
 
-**V7 has not completed live verification.** Strict six-model routing in Agent mode remains unresolved. The direct Model API enforces the six IDs in `server/model-contract.ts` for new requests. The contract does not establish account access or live queue success.
+The hosted conversation confirms one successful generation and one linked edit. It does not establish a strict six-model restriction on Agent routing. Only Direct Model enforces the [six-model contract](server/model-contract.ts) on new submissions. The earlier rejected attempts described above occurred in a separate run.
 
-Live iterative editing, video generation, provider uploads, billing, cancellation, questions, approvals and direct Model execution remain independently unverified for this release. Video is outside the six-model contract. A configured server, sample artwork and automated fixtures do not demonstrate live access.
+The recorded workflow did not independently verify provider uploads, billing, cancellation, live clarification or approval requests, Direct Model execution or ZIP export from live media. Video generation and editing are outside Version 1.
